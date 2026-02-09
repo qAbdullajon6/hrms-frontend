@@ -2,16 +2,19 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Apple, Check, Eye, EyeOff } from "lucide-react"
 import { z } from "zod"
+import { useTheme } from "@/components/theme-provider"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useForm } from "react-hook-form"
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form"
-import { useLogin } from "../hooks/useAuth"
+import { useLogin, useVerify2FA } from "../hooks/useAuth"
 import { NavLink } from "react-router-dom"
 import { useEffect, useState, useRef } from "react"
 import { toast } from "sonner"
 import { useDispatch, useSelector } from "react-redux"
 import { reset } from "@/features/forgot-password/emailSlice"
 import type { RootState } from "@/app/store"
+import authLight from "@/assets/auth-light.png"
+import authDark from "@/assets/auth-dark.png"
 
 const formSchema = z.object({
   email: z.string().email({ message: "Iltimos, email kiriting!" }),
@@ -19,12 +22,22 @@ const formSchema = z.object({
   terms: z.boolean()
 })
 
+type Step = "credentials" | "2fa";
+
 export default function LoginPage() {
-  const { mutate, isPending } = useLogin();
+  const { theme } = useTheme();
+  const { mutate, isPending, data: loginData } = useLogin();
+  const { mutate: mutateVerify2FA, isPending: isPending2FA } = useVerify2FA();
   const { error } = useSelector((state: RootState) => state.auth);
-  const dispatch = useDispatch()
-  const [showPassword, setShowPassword] = useState(false)
-  const formValuesRef = useRef<any>(null)
+  const dispatch = useDispatch();
+  const [showPassword, setShowPassword] = useState(false);
+  const [step, setStep] = useState<Step>("credentials");
+  const [emailFor2FA, setEmailFor2FA] = useState("");
+  const [pending2FAToken, setPending2FAToken] = useState("");
+  const [code, setCode] = useState("");
+  const formValuesRef = useRef<any>(null);
+
+  const isDark = theme === "dark";
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -60,6 +73,28 @@ export default function LoginPage() {
     }
   }, [error])
 
+  // When login returns requires2FA, show code step
+  useEffect(() => {
+    if (loginData && "requires2FA" in loginData && loginData.requires2FA) {
+      setStep("2fa");
+      setEmailFor2FA(loginData.email);
+      setPending2FAToken(loginData.pending2FAToken);
+    }
+  }, [loginData]);
+
+  const handleVerify2FA = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!code.trim() || !emailFor2FA || !pending2FAToken) return;
+    mutateVerify2FA({ email: emailFor2FA, code: code.trim(), pending2FAToken });
+  };
+
+  const backToCredentials = () => {
+    setStep("credentials");
+    setEmailFor2FA("");
+    setPending2FAToken("");
+    setCode("");
+  };
+
   // Cleanup form values ref when component unmounts or login completes
   useEffect(() => {
     return () => {
@@ -85,14 +120,27 @@ export default function LoginPage() {
   return (
     <>
       <div className="min-h-screen flex">
-        {/* Chap tomon - Rasm */}
-        <div className="hidden lg:block lg:w-1/2 bg-indigo-50">
-          <div className="h-full flex items-center justify-center p-12">
-            <img
-              src="/src/assets/auth-light.png"
-              alt="Education illustration"
-              className="max-w-md w-full rounded-4xl"
-            />
+        {/* Chap tomon - Rasm va matn */}
+        <div className={`hidden lg:flex lg:w-1/2 relative overflow-hidden items-center justify-center p-12 ${
+          isDark
+            ? "bg-gradient-to-br from-gray-900 via-primary-color/5 to-gray-900"
+            : "bg-gradient-to-br from-primary-color/15 via-indigo-50/80 to-purple-100/90"
+        }`}>
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,_var(--tw-gradient-stops))] from-primary-color/10 via-transparent to-transparent" />
+          <div className="relative z-10 flex flex-col items-center justify-center max-w-lg w-full text-center">
+            <div className="rounded-2xl overflow-hidden shadow-2xl ring-1 ring-white/10 w-full max-w-md">
+              <img
+                src={isDark ? authDark : authLight}
+                alt="HRMS - Barcha ma'lumotlar bir joyda"
+                className="w-full h-auto object-cover"
+              />
+            </div>
+            <h2 className="mt-8 text-xl font-semibold text-gray-800 dark:text-gray-100">
+              Barcha ma’lumotlar bir joyda
+            </h2>
+            <p className="mt-2 text-sm text-gray-600 dark:text-gray-400 max-w-sm">
+              Xodimlar, davomat, lavozimlar va hisobotlar — bitta tizimda
+            </p>
           </div>
         </div>
 
@@ -112,6 +160,51 @@ export default function LoginPage() {
               <p className="text-gray text-base font-light">Please login here</p>
             </div>
 
+            {step === "2fa" ? (
+              <form onSubmit={handleVerify2FA} className="space-y-6">
+                <p className="text-sm text-gray-600 dark:text-gray-400">
+                  <strong>{emailFor2FA}</strong> manziliga yuborilgan tasdiqlash kodini kiriting.
+                </p>
+                <div>
+                  <label className="text-sm font-medium mb-2 block">Tasdiqlash kodi</label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    placeholder="000000"
+                    value={code}
+                    onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    className="flex h-11 w-full rounded-xl border border-input bg-background px-3 py-2 text-base ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                    autoFocus
+                  />
+                </div>
+                <div className="flex gap-3">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="flex-1 rounded-xl"
+                    onClick={backToCredentials}
+                    disabled={isPending2FA}
+                  >
+                    Orqaga
+                  </Button>
+                  <Button
+                    type="submit"
+                    className="flex-1 rounded-xl"
+                    disabled={code.length < 4 || isPending2FA}
+                  >
+                    {isPending2FA ? (
+                      <div className="flex items-center justify-center gap-2">
+                        <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                        <span>Tekshirilmoqda...</span>
+                      </div>
+                    ) : (
+                      "Tasdiqlash"
+                    )}
+                  </Button>
+                </div>
+              </form>
+            ) : (
             <Form {...form}>
               <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
                 <FormField
@@ -198,6 +291,7 @@ export default function LoginPage() {
                 </Button>
               </form>
             </Form>
+            )}
           </div>
         </div>
       </div>

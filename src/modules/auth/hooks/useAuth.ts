@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useDispatch, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
-import { changePassword, forgotPassword, getProfile, loginUser, refreshToken, registerUser, resetPassword, setPassword } from "../service/authApi";
+import { changePassword, forgotPassword, getProfile, loginUser, refreshToken, registerUser, resetPassword, setPassword, updateMe, verify2FA } from "../service/authApi";
 import type { ChangePass, ForgotPassword, LoginData, RegisterData, ResetPassword } from "../types/authTypes";
 import {
   loginStart,
@@ -26,11 +26,32 @@ export const useLogin = () => {
       dispatch(loginStart());
     },
     onSuccess: (data) => {
-      dispatch(loginSuccess(data));
-      navigate('/');
+      if (data && "requires2FA" in data && data.requires2FA) return;
+      dispatch(loginSuccess(data as any));
+      navigate("/");
     },
     onError: (error: any) => {
-      const message = error?.response?.data?.message || 'Login failed';
+      const message = error?.response?.data?.message || "Login failed";
+      dispatch(loginFailure(message));
+    },
+  });
+};
+
+export const useVerify2FA = () => {
+  const dispatch = useDispatch();
+  const navigate = useNavigate();
+
+  return useMutation({
+    mutationFn: (data: import("../types/authTypes").Verify2FAData) => verify2FA(data),
+    onMutate: () => {
+      dispatch(loginStart());
+    },
+    onSuccess: (data) => {
+      dispatch(loginSuccess(data));
+      navigate("/");
+    },
+    onError: (error: any) => {
+      const message = error?.response?.data?.message || "Kod noto'g'ri yoki muddati tugagan.";
       dispatch(loginFailure(message));
     },
   });
@@ -146,6 +167,16 @@ export const useChangePassword = () => {
 export const useSetPassword = () => {
   return useMutation({
     mutationFn: (data: { token: string; newPassword: string }) => setPassword(data),
+  });
+};
+
+export const useUpdateMe = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: { twoFactorEnabled?: boolean; emailNotificationsEnabled?: boolean }) => updateMe(data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["profile"] });
+    },
   });
 };
 

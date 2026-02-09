@@ -2,12 +2,14 @@ import { useQuery } from "@tanstack/react-query";
 import {
   getDashboardStats,
   getAttendanceOverview,
-  getRecentAttendance
+  getRecentAttendance,
+  getSchedule,
 } from "../service/dashboardApi";
 import type {
   DashboardStats,
   AttendanceData,
-  RecentAttendance
+  RecentAttendance,
+  ScheduleResponse,
 } from "../service/dashboardApi";
 
 export const useDashboardStats = () => {
@@ -32,7 +34,15 @@ export const useRecentAttendance = () => {
   return useQuery<RecentAttendance[]>({
     queryKey: ['recent-attendance'],
     queryFn: getRecentAttendance,
-    staleTime: 2 * 60 * 1000, // 2 minutes
-    refetchInterval: 2 * 60 * 1000, // Refetch every 2 minutes
+    staleTime: 2 * 60 * 1000,
+    refetchInterval: 2 * 60 * 1000,
+  });
+};
+
+export const useSchedule = (month: number, year: number) => {
+  return useQuery<ScheduleResponse>({
+    queryKey: ['dashboard-schedule', month, year],
+    queryFn: () => getSchedule(month, year),
+    staleTime: 2 * 60 * 1000,
   });
 };

@@ -125,8 +125,8 @@ const StepOne = () => {
   };
 
   return (
-    <div className="min-h-screen p-4">
-      <div>
+    <div className="w-full min-w-0 p-4 sm:p-6">
+      <div className="max-w-4xl">
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
             {/* Image Upload */}
@@ -135,6 +135,7 @@ const StepOne = () => {
                 <div className="relative">
                   <Avatar className="w-[100px] h-[100px] rounded-2xl border border-gray-200">
                     <AvatarImage
+                     className='object-cover'
                       src={
                         step1Values.stepOne.imagePath
                           ? `${API_URL}${step1Values.stepOne.imagePath as string}`
@@ -178,7 +179,7 @@ const StepOne = () => {
             )}
 
             {/* Form Fields */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
               <FormField
                 control={form.control}
                 name="firstName"

@@ -24,10 +24,14 @@ export interface ChangePass {
 export interface AuthResMessage {
   message: string
 }
+export type AppRole = "admin" | "hr" | "manager" | "designer" | "developer" | "employee";
+
 export interface User {
   id: string;
   email: string;
-  role?: "admin" | "employee";
+  role?: AppRole | string;
+  twoFactorEnabled?: boolean;
+  emailNotificationsEnabled?: boolean;
   createdAt: string;
   updatedAt: string;
 
@@ -54,6 +58,20 @@ export interface User {
 export interface AuthResponse {
   accessToken: string;
   user: User;
+}
+
+export interface Login2FAResponse {
+  requires2FA: true;
+  email: string;
+  pending2FAToken: string;
+}
+
+export type LoginResponse = AuthResponse | Login2FAResponse;
+
+export interface Verify2FAData {
+  email: string;
+  code: string;
+  pending2FAToken: string;
 }
 
 export interface ErrorResponse {

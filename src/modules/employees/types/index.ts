@@ -64,6 +64,7 @@ export interface StepThreeState {
 
 interface StepFour {
   email: string;
+  role: string;
   slackId: string;
   skypeId: string;
   githubId: string;

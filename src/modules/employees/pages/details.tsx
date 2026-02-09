@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { useEmployeeById } from "../hooks/useEmployee";
 import { API_URL } from "@/http";
 import { Button } from "@/components/ui/button";
@@ -10,6 +11,9 @@ import { prefillEmployeeEdit } from "../utils/prefillEmployeeEdit";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { usePageHeader } from "@/layout/page-header";
+import { useProfile } from "@/modules/auth/hooks/useAuth";
+import { canManageEmployees } from "@/config/roles";
+import { getEmployeeAttendance, getEmployeeLeaves, getEmployeeProjects } from "../service/employeeApi";
 
 function fileNameFromUrl(url: string) {
   try {
@@ -39,6 +43,8 @@ export default function EmployeeDetails() {
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const { setHeader } = usePageHeader();
+  const { data: profile } = useProfile();
+  const canManage = canManageEmployees(profile?.role);
   const { data, isLoading, error } = useEmployeeById(id);
 
   const employee = data as any;
@@ -64,6 +70,26 @@ export default function EmployeeDetails() {
 
   const [sideTab, setSideTab] = useState<"profile" | "attendance" | "projects" | "leave">("profile");
 
+  const { data: attendanceData, isLoading: attendanceLoading } = useQuery({
+    queryKey: ["employee", id, "attendance"],
+    queryFn: () => getEmployeeAttendance(id!, { limit: 50 }),
+    enabled: !!id,
+  });
+  const { data: leavesData, isLoading: leavesLoading } = useQuery({
+    queryKey: ["employee", id, "leaves"],
+    queryFn: () => getEmployeeLeaves(id!, { limit: 50 }),
+    enabled: !!id,
+  });
+  const { data: projectsData, isLoading: projectsLoading } = useQuery({
+    queryKey: ["employee", id, "projects"],
+    queryFn: () => getEmployeeProjects(id!),
+    enabled: !!id,
+  });
+
+  const attendanceRows = attendanceData?.items ?? [];
+  const projectRows = projectsData?.items ?? [];
+  const leaveRows = leavesData?.items ?? [];
+
   if (isLoading) {
     return <div className="py-10 text-center text-sm text-gray-500 dark:text-gray-400">Loading...</div>;
   }
@@ -78,35 +104,8 @@ export default function EmployeeDetails() {
     { label: "Experience Letter", urls: Array.isArray(docs?.experienceLetterUrls) ? docs.experienceLetterUrls : [] },
   ];
 
-  // Static (for now) - later we can connect backend APIs
-  const attendanceRows = [
-    { date: "July 01, 2023", checkIn: "09:28 AM", checkOut: "07:00 PM", break: "00:30 Min", hours: "09:02 Hrs", status: "On Time" },
-    { date: "July 02, 2023", checkIn: "09:20 AM", checkOut: "07:00 PM", break: "00:20 Min", hours: "09:20 Hrs", status: "On Time" },
-    { date: "July 03, 2023", checkIn: "09:25 AM", checkOut: "07:00 PM", break: "00:30 Min", hours: "09:05 Hrs", status: "On Time" },
-    { date: "July 04, 2023", checkIn: "09:45 AM", checkOut: "07:00 PM", break: "00:40 Min", hours: "08:35 Hrs", status: "Late" },
-    { date: "July 05, 2023", checkIn: "10:00 AM", checkOut: "07:00 PM", break: "00:30 Min", hours: "08:30 Hrs", status: "Late" },
-  ];
-
-  const projectRows = [
-    { no: 1, name: "Amongus - Discovery Phase", start: "Feb 01, 2023", finish: "Mar 05, 2023", status: "Completed" },
-    { no: 2, name: "Wildcard - Development Project", start: "Feb 12, 2023", finish: "April 20, 2023", status: "Completed" },
-    { no: 3, name: "Hingutsan Web Development", start: "April 05, 2023", finish: "October 05, 2023", status: "In Process" },
-    { no: 4, name: "Montilisiy Ecommerce Platform", start: "May 12, 2023", finish: "August 12, 2023", status: "In Process" },
-  ];
-
-  const leaveRows = [
-    { date: "July 01, 2023", duration: "July 05 - July 08", days: "3 Days", manager: "Mark Willians", status: "Pending" },
-    { date: "Apr 05, 2023", duration: "Apr 06 - Apr 10", days: "4 Days", manager: "Mark Willians", status: "Approved" },
-    { date: "Mar 12, 2023", duration: "Mar 14 - Mar 16", days: "2 Days", manager: "Mark Willians", status: "Approved" },
-    { date: "Feb 01, 2023", duration: "Feb 02 - Feb 10", days: "8 Days", manager: "Mark Willians", status: "Approved" },
-    { date: "Jan 01, 2023", duration: "Jan 16 - Jan 19", days: "3 Days", manager: "Mark Willians", status: "Reject" },
-  ];
-
   return (
     <div className="space-y-6">
-      <div className="text-sm text-gray-500 dark:text-gray-400 truncate">
-        All Employee &nbsp;›&nbsp; {fullName}
-      </div>
 
       <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl">
         <div className="p-6 flex items-center justify-between gap-6">
@@ -127,16 +126,18 @@ export default function EmployeeDetails() {
             </div>
           </div>
 
-          <Button
-            className="h-11 rounded-xl w-fit bg-primary-color hover:bg-primary-color/90 text-white flex items-center gap-2"
-            onClick={() => {
-              prefillEmployeeEdit(dispatch, employee);
-              navigate("/employees/add");
-            }}
-          >
-            <Pencil className="w-4 h-4" />
-            Edit Profile
-          </Button>
+          {canManage && (
+            <Button
+              className="h-11 rounded-xl w-fit bg-primary-color hover:bg-primary-color/90 text-white flex items-center gap-2"
+              onClick={() => {
+                prefillEmployeeEdit(dispatch, employee);
+                navigate("/employees/add");
+              }}
+            >
+              <Pencil className="w-4 h-4" />
+              Edit Profile
+            </Button>
+          )}
         </div>
 
         <div className="border-t border-gray-100 dark:border-gray-700" />
@@ -276,35 +277,51 @@ export default function EmployeeDetails() {
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Date</TableHead>
-                      <TableHead>Check In</TableHead>
-                      <TableHead>Check Out</TableHead>
-                      <TableHead>Break</TableHead>
-                      <TableHead>Working Hours</TableHead>
-                      <TableHead className="text-right">Status</TableHead>
+                      <TableHead className="text-gray-900 dark:text-white">Date</TableHead>
+                      <TableHead className="text-gray-900 dark:text-white">Check In</TableHead>
+                      <TableHead className="text-gray-900 dark:text-white">Check Out</TableHead>
+                      <TableHead className="text-gray-900 dark:text-white">Break</TableHead>
+                      <TableHead className="text-gray-900 dark:text-white">Working Hours</TableHead>
+                      <TableHead className="text-right text-gray-900 dark:text-white">Status</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {attendanceRows.map((r) => (
-                      <TableRow key={r.date}>
-                        <TableCell>{r.date}</TableCell>
-                        <TableCell>{r.checkIn}</TableCell>
-                        <TableCell>{r.checkOut}</TableCell>
-                        <TableCell>{r.break}</TableCell>
-                        <TableCell>{r.hours}</TableCell>
-                        <TableCell className="text-right">
-                          <Badge
-                            className={
-                              r.status === "On Time"
-                                ? "bg-green-100 text-green-700 hover:bg-green-100"
-                                : "bg-red-100 text-red-700 hover:bg-red-100"
-                            }
-                          >
-                            {r.status}
-                          </Badge>
+                    {attendanceLoading ? (
+                      <TableRow>
+                        <TableCell colSpan={6} className="py-8 text-center text-sm text-gray-500 dark:text-gray-300">
+                          Yuklanmoqda...
                         </TableCell>
                       </TableRow>
-                    ))}
+                    ) : attendanceRows.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={6} className="py-8 text-center text-sm text-gray-500 dark:text-gray-300">
+                          Ma’lumot topilmadi.
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      attendanceRows.map((r) => (
+                        <TableRow key={r.id}>
+                          <TableCell className="text-gray-900 dark:text-white">{r.date}</TableCell>
+                          <TableCell className="text-gray-900 dark:text-white">{r.checkIn}</TableCell>
+                          <TableCell className="text-gray-900 dark:text-white">{r.checkOut}</TableCell>
+                          <TableCell className="text-gray-900 dark:text-white">{r["break"]}</TableCell>
+                          <TableCell className="text-gray-900 dark:text-white">{r.hours}</TableCell>
+                          <TableCell className="text-right">
+                            <Badge
+                              className={
+                                r.status === "On Time"
+                                  ? "bg-green-100 text-green-700 hover:bg-green-100 dark:bg-green-900/40 dark:text-green-300"
+                                  : r.status === "Absent"
+                                  ? "bg-gray-100 text-gray-700 hover:bg-gray-100 dark:bg-gray-700 dark:text-gray-300"
+                                  : "bg-red-100 text-red-700 hover:bg-red-100 dark:bg-red-900/40 dark:text-red-300"
+                              }
+                            >
+                              {r.status}
+                            </Badge>
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    )}
                   </TableBody>
                 </Table>
               </div>
@@ -321,25 +338,39 @@ export default function EmployeeDetails() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {projectRows.map((r) => (
-                      <TableRow key={r.no}>
-                        <TableCell>{r.no}</TableCell>
-                        <TableCell>{r.name}</TableCell>
-                        <TableCell>{r.start}</TableCell>
-                        <TableCell>{r.finish}</TableCell>
-                        <TableCell className="text-right">
-                          <Badge
-                            className={
-                              r.status === "Completed"
-                                ? "bg-green-100 text-green-700 hover:bg-green-100"
-                                : "bg-amber-100 text-amber-700 hover:bg-amber-100"
-                            }
-                          >
-                            {r.status}
-                          </Badge>
+                    {projectsLoading ? (
+                      <TableRow>
+                        <TableCell colSpan={5} className="py-8 text-center text-sm text-gray-500 dark:text-gray-400">
+                          Yuklanmoqda...
                         </TableCell>
                       </TableRow>
-                    ))}
+                    ) : projectRows.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={5} className="py-8 text-center text-sm text-gray-500 dark:text-gray-400">
+                          Ma’lumot topilmadi.
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      projectRows.map((r) => (
+                        <TableRow key={r.id}>
+                          <TableCell>{r.no}</TableCell>
+                          <TableCell>{r.name}</TableCell>
+                          <TableCell>{r.start}</TableCell>
+                          <TableCell>{r.finish}</TableCell>
+                          <TableCell className="text-right">
+                            <Badge
+                              className={
+                                r.status === "Completed"
+                                  ? "bg-green-100 text-green-700 hover:bg-green-100"
+                                  : "bg-amber-100 text-amber-700 hover:bg-amber-100"
+                              }
+                            >
+                              {r.status}
+                            </Badge>
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    )}
                   </TableBody>
                 </Table>
               </div>
@@ -356,27 +387,41 @@ export default function EmployeeDetails() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {leaveRows.map((r, idx) => (
-                      <TableRow key={`${r.date}-${idx}`}>
-                        <TableCell>{r.date}</TableCell>
-                        <TableCell>{r.duration}</TableCell>
-                        <TableCell>{r.days}</TableCell>
-                        <TableCell>{r.manager}</TableCell>
-                        <TableCell className="text-right">
-                          <Badge
-                            className={
-                              r.status === "Approved"
-                                ? "bg-green-100 text-green-700 hover:bg-green-100"
-                                : r.status === "Pending"
-                                ? "bg-amber-100 text-amber-700 hover:bg-amber-100"
-                                : "bg-red-100 text-red-700 hover:bg-red-100"
-                            }
-                          >
-                            {r.status}
-                          </Badge>
+                    {leavesLoading ? (
+                      <TableRow>
+                        <TableCell colSpan={5} className="py-8 text-center text-sm text-gray-500 dark:text-gray-400">
+                          Yuklanmoqda...
                         </TableCell>
                       </TableRow>
-                    ))}
+                    ) : leaveRows.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={5} className="py-8 text-center text-sm text-gray-500 dark:text-gray-400">
+                          Ma’lumot topilmadi.
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      leaveRows.map((r) => (
+                        <TableRow key={r.id}>
+                          <TableCell>{r.date}</TableCell>
+                          <TableCell>{r.duration}</TableCell>
+                          <TableCell>{r.days}</TableCell>
+                          <TableCell>{r.manager}</TableCell>
+                          <TableCell className="text-right">
+                            <Badge
+                              className={
+                                r.status === "Approved"
+                                  ? "bg-green-100 text-green-700 hover:bg-green-100"
+                                  : r.status === "Pending"
+                                  ? "bg-amber-100 text-amber-700 hover:bg-amber-100"
+                                  : "bg-red-100 text-red-700 hover:bg-red-100"
+                              }
+                            >
+                              {r.status}
+                            </Badge>
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    )}
                   </TableBody>
                 </Table>
               </div>

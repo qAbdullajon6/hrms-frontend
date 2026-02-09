@@ -207,10 +207,11 @@ const StepThree = () => {
   };
 
   return (
-    <div className="min-h-screen p-4 w-full">
+    <div className="w-full min-w-0 p-4 sm:p-6">
+      <div className="max-w-4xl">
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
             <FileUploadField name="appointmentLetter" label="Tayinlash xati" />
             <FileUploadField name="relivingLetter" label="Ishdan bo‘shatish xati" />
             <FileUploadField name="salarySlips" label="Oylik maosh varaqalari" />
@@ -235,6 +236,7 @@ const StepThree = () => {
           </div>
         </form>
       </Form>
+      </div>
     </div>
   );
 };

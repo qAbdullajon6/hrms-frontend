@@ -1,11 +1,13 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { ChevronRight, Search } from "lucide-react";
 
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { mockDepartments } from "../data/mockDepartments";
+import { getDepartmentsWithMembers } from "@/modules/employees/service/lookupsApi";
+import { API_URL } from "@/http";
 
 function initials(name: string) {
   return name
@@ -20,11 +22,11 @@ export default function DepartmentsIndexPage() {
   const navigate = useNavigate();
   const [q, setQ] = useState("");
 
-  const filtered = useMemo(() => {
-    const t = q.trim().toLowerCase();
-    if (!t) return mockDepartments;
-    return mockDepartments.filter((d) => d.name.toLowerCase().includes(t));
-  }, [q]);
+  const { data: departments = [], isLoading, isError } = useQuery({
+    queryKey: ["departments-with-members", q],
+    queryFn: () => getDepartmentsWithMembers(q.trim() || undefined),
+  });
+  const filtered = departments;
 
   return (
     <div className="space-y-6">
@@ -40,6 +42,11 @@ export default function DepartmentsIndexPage() {
         </div>
       </div>
 
+      {isLoading ? (
+        <div className="text-sm text-muted-foreground">Loading...</div>
+      ) : isError ? (
+        <div className="text-sm text-red-500">Failed to load departments.</div>
+      ) : (
       <div className="grid gap-6 md:grid-cols-2">
         {filtered.map((dept) => (
           <Card key={dept.key} className="rounded-2xl border-muted/60 shadow-sm">
@@ -63,14 +70,19 @@ export default function DepartmentsIndexPage() {
               </div>
 
               <div className="mt-4 space-y-3">
-                {dept.members.slice(0, 5).map((m) => (
-                  <div
+                {(dept.members || []).slice(0, 5).map((m) => {
+                  const avatarSrc =
+                    m.avatarUrl && !m.avatarUrl.startsWith("http") ? `${API_URL}${m.avatarUrl}` : m.avatarUrl ?? undefined;
+                  return (
+                  <button
                     key={m.id}
-                    className="flex items-center justify-between gap-3 rounded-xl px-2 py-1 hover:bg-muted/40"
+                    type="button"
+                    onClick={() => navigate(`/employees/${m.id}`)}
+                    className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl px-2 py-1 text-left hover:bg-muted/40"
                   >
                     <div className="flex items-center gap-3">
                       <Avatar className="h-8 w-8">
-                        <AvatarImage className="rounded-full object-cover" src={m.avatarUrl} alt={m.name} />
+                        <AvatarImage className="rounded-full object-cover" src={avatarSrc} alt={m.name} />
                         <AvatarFallback>{initials(m.name)}</AvatarFallback>
                       </Avatar>
                       <div className="min-w-0">
@@ -82,14 +94,16 @@ export default function DepartmentsIndexPage() {
                         </div>
                       </div>
                     </div>
-                    <ChevronRight className="h-4 w-4 text-muted-foreground" />
-                  </div>
-                ))}
+                    <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+                  </button>
+                  );
+                })}
               </div>
             </CardContent>
           </Card>
         ))}
       </div>
+      )}
     </div>
   );
 }

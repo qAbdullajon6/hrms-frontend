@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, Search } from "lucide-react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { ChevronLeft, ChevronRight, CirclePlus, Pencil, Search, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -7,10 +9,33 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { usePageHeader } from "@/layout/page-header";
+import { useProfile } from "@/modules/auth/hooks/useAuth";
+import { canManageCandidates } from "@/config/roles";
 
-import { mockCandidates, type CandidateRow } from "../data/mockCandidates";
+import {
+  getCandidatesList,
+  createCandidate,
+  updateCandidate,
+  deleteCandidate,
+  type CandidateRow,
+} from "../service/candidatesApi";
 
 function initials(name: string) {
   return name
@@ -22,16 +47,31 @@ function initials(name: string) {
 }
 
 function statusClass(s: CandidateRow["status"]) {
-  if (s === "Selected") return "bg-green-100 text-green-700 hover:bg-green-100";
-  if (s === "In Process") return "bg-amber-100 text-amber-700 hover:bg-amber-100";
-  return "bg-red-100 text-red-700 hover:bg-red-100";
+  if (s === "Selected") return "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400 hover:bg-green-100 dark:hover:bg-green-900/30";
+  if (s === "In Process") return "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 hover:bg-amber-100 dark:hover:bg-amber-900/30";
+  return "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/30";
 }
+
+const statusLabel: Record<CandidateRow["status"], string> = {
+  Selected: "Tanlangan",
+  "In Process": "Jarayonda",
+  Rejected: "Rad etilgan",
+};
+
+const STATUS_OPTIONS: { value: CandidateRow["status"]; label: string }[] = [
+  { value: "In Process", label: "Jarayonda" },
+  { value: "Selected", label: "Tanlangan" },
+  { value: "Rejected", label: "Rad etilgan" },
+];
 
 export default function CandidatesPage() {
   const { setHeader } = usePageHeader();
+  const { data: profile } = useProfile();
+  const canManage = canManageCandidates(profile?.role);
+  const queryClient = useQueryClient();
 
   useEffect(() => {
-    setHeader({ title: "Candidates", subtitle: "Show All Candidates" });
+    setHeader({ title: "Nomzodlar", subtitle: "Barcha nomzodlar" });
     return () => setHeader(null);
   }, [setHeader]);
 
@@ -39,27 +79,108 @@ export default function CandidatesPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [limit, setLimit] = useState(10);
   const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({});
+  const [open, setOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [deleteConfirmRow, setDeleteConfirmRow] = useState<CandidateRow | null>(null);
 
-  const filtered = useMemo(() => {
-    const t = search.trim().toLowerCase();
-    if (!t) return mockCandidates;
-    return mockCandidates.filter((r) => {
-      const hay = `${r.name} ${r.appliedFor} ${r.appliedDate} ${r.email} ${r.mobile} ${r.status}`.toLowerCase();
-      return hay.includes(t);
-    });
-  }, [search]);
+  const [name, setName] = useState("");
+  const [appliedFor, setAppliedFor] = useState("");
+  const [appliedDate, setAppliedDate] = useState("");
+  const [email, setEmail] = useState("");
+  const [mobile, setMobile] = useState("");
+  const [status, setStatus] = useState<CandidateRow["status"]>("In Process");
 
-  const total = filtered.length;
-  const totalPages = Math.max(1, Math.ceil(total / limit));
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ["candidates", currentPage, limit, search],
+    queryFn: () => getCandidatesList({ page: currentPage, limit, search: search.trim() || undefined }),
+  });
+
+  const rows = data?.items ?? [];
+  const total = data?.pagination?.totalItems ?? 0;
+  const totalPages = Math.max(1, data?.pagination?.totalPages ?? 1);
   const page = Math.min(currentPage, totalPages);
-
   const startIndex = total ? (page - 1) * limit + 1 : 0;
   const endIndex = Math.min(page * limit, total);
 
-  const rows = useMemo(() => {
-    const start = (page - 1) * limit;
-    return filtered.slice(start, start + limit);
-  }, [filtered, page, limit]);
+  const createMutation = useMutation({
+    mutationFn: createCandidate,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["candidates"] });
+      setOpen(false);
+      setEditingId(null);
+      resetForm();
+      toast.success("Nomzod qo‘shildi.");
+    },
+    onError: (e: unknown) => {
+      toast.error((e as { response?: { data?: { message?: string } } })?.response?.data?.message || "Xato yuz berdi.");
+    },
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: Parameters<typeof updateCandidate>[1] }) =>
+      updateCandidate(id, payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["candidates"] });
+      setOpen(false);
+      setEditingId(null);
+      resetForm();
+      toast.success("Nomzod yangilandi.");
+    },
+    onError: (e: unknown) => {
+      toast.error((e as { response?: { data?: { message?: string } } })?.response?.data?.message || "Xato yuz berdi.");
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: deleteCandidate,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["candidates"] });
+      setDeleteConfirmRow(null);
+      toast.success("Nomzod o‘chirildi.");
+    },
+    onError: (e: unknown) => {
+      toast.error((e as { response?: { data?: { message?: string } } })?.response?.data?.message || "Xato yuz berdi.");
+    },
+  });
+
+  function resetForm() {
+    setName("");
+    setAppliedFor("");
+    setAppliedDate("");
+    setEmail("");
+    setMobile("");
+    setStatus("In Process");
+  }
+
+  const openModal = () => {
+    setEditingId(null);
+    resetForm();
+    setOpen(true);
+  };
+
+  const openEdit = (row: CandidateRow) => {
+    setEditingId(row.id);
+    setName(row.name);
+    setAppliedFor(row.appliedFor);
+    setAppliedDate(row.appliedDate);
+    setEmail(row.email);
+    setMobile(row.mobile ?? "");
+    setStatus(row.status);
+    setOpen(true);
+  };
+
+  const submit = () => {
+    if (!name.trim() || !appliedFor.trim() || !appliedDate.trim() || !email.trim()) {
+      toast.error("Ism, lavozim, sana va email to‘ldirilishi shart.");
+      return;
+    }
+    const payload = { name: name.trim(), appliedFor: appliedFor.trim(), appliedDate: appliedDate.trim(), email: email.trim(), mobile: mobile.trim() || undefined, status };
+    if (editingId) {
+      updateMutation.mutate({ id: editingId, payload });
+    } else {
+      createMutation.mutate(payload);
+    }
+  };
 
   useEffect(() => {
     if (currentPage > totalPages) setCurrentPage(1);
@@ -98,22 +219,30 @@ export default function CandidatesPage() {
     <div className="space-y-6">
       <Card className="border border-gray-200 dark:border-gray-800 rounded-2xl shadow-sm">
         <CardContent className="p-5">
-          <div className="relative w-full md:max-w-lg">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-            <Input
-              className="pl-10 h-11 rounded-xl"
-              placeholder="Search"
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setCurrentPage(1);
-              }}
-            />
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <div className="relative w-full max-w-xl">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+              <Input
+                className="pl-10 h-11 rounded-xl"
+                placeholder="Qidirish"
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setCurrentPage(1);
+                }}
+              />
+            </div>
+            {canManage && (
+              <Button
+                className="h-11 rounded-xl w-fit bg-primary-color hover:bg-primary-color/90 text-white flex items-center gap-2"
+                onClick={openModal}
+              >
+                <CirclePlus className="w-4 h-4" />
+                Nomzod qo‘shish
+              </Button>
+            )}
           </div>
         </CardContent>
-      </Card>
-
-      <Card className="border border-gray-200 dark:border-gray-800 rounded-2xl shadow-sm">
         <CardContent className="p-0">
           <div className="overflow-x-auto">
             <Table>
@@ -126,16 +255,26 @@ export default function CandidatesPage() {
                       aria-label="Select all"
                     />
                   </TableHead>
-                  <TableHead>Candidate Name</TableHead>
-                  <TableHead>Applied For</TableHead>
-                  <TableHead>Applied Date</TableHead>
-                  <TableHead>Email Address</TableHead>
-                  <TableHead>Mobile Number</TableHead>
+                  <TableHead>Nomzod</TableHead>
+                  <TableHead>Lavozim</TableHead>
+                  <TableHead>Sana</TableHead>
+                  <TableHead>Email</TableHead>
+                  <TableHead>Telefon</TableHead>
                   <TableHead className="text-right">Status</TableHead>
+                  {canManage && <TableHead className="w-[100px] text-right">Amallar</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {rows.map((r: CandidateRow) => (
+                {isLoading ? (
+                  <TableRow>
+                    <TableCell colSpan={canManage ? 8 : 7} className="py-10 text-center text-sm text-muted-foreground">Yuklanmoqda...</TableCell>
+                  </TableRow>
+                ) : isError ? (
+                  <TableRow>
+                    <TableCell colSpan={canManage ? 8 : 7} className="py-10 text-center text-sm text-red-500">Nomzodlar yuklanmadi.</TableCell>
+                  </TableRow>
+                ) : (
+                rows.map((r: CandidateRow) => (
                   <TableRow key={r.id}>
                     <TableCell>
                       <Checkbox
@@ -161,16 +300,38 @@ export default function CandidatesPage() {
                     <TableCell className="text-gray-600 dark:text-gray-300">{r.mobile}</TableCell>
                     <TableCell className="text-right">
                       <Badge className={`rounded-full px-3 py-1 text-xs font-medium ${statusClass(r.status)}`}>
-                        {r.status}
+                        {statusLabel[r.status]}
                       </Badge>
                     </TableCell>
+                    {canManage && (
+                      <TableCell className="text-right">
+                        <div className="flex items-center justify-end gap-1">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 rounded-lg"
+                            onClick={() => openEdit(r)}
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 rounded-lg text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-900/20"
+                            onClick={() => setDeleteConfirmRow(r)}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      </TableCell>
+                    )}
                   </TableRow>
-                ))}
-
-                {rows.length === 0 ? (
+                ))
+                )}
+                {!isLoading && !isError && rows.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={7} className="py-10 text-center text-sm text-gray-500 dark:text-gray-400">
-                      No records found.
+                    <TableCell colSpan={canManage ? 8 : 7} className="py-10 text-center text-sm text-muted-foreground">
+                      Nomzodlar topilmadi.
                     </TableCell>
                   </TableRow>
                 ) : null}
@@ -180,9 +341,9 @@ export default function CandidatesPage() {
 
           <div className="flex flex-col gap-3 border-t px-5 py-4 md:flex-row md:items-center md:justify-between">
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <span>Showing</span>
+              <span>Ko‘rsatish</span>
               <select
-                className="h-9 rounded-lg border bg-white px-2 text-sm text-foreground dark:bg-gray-900"
+                className="h-9 rounded-xl border bg-background px-2 text-sm text-foreground"
                 value={limit}
                 onChange={(e) => {
                   setLimit(Number(e.target.value));
@@ -199,7 +360,7 @@ export default function CandidatesPage() {
 
             <div className="flex items-center justify-between gap-3 md:justify-end">
               <div className="text-sm text-muted-foreground">
-                Showing {startIndex} to {endIndex} out of {total} records
+                {startIndex}–{endIndex} / {total} ta
               </div>
               <div className="flex items-center gap-2">
                 <Button
@@ -237,6 +398,127 @@ export default function CandidatesPage() {
           </div>
         </CardContent>
       </Card>
+
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{editingId ? "Nomzodni tahrirlash" : "Nomzod qo‘shish"}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Ism</label>
+              <Input
+                className="h-11 rounded-xl"
+                placeholder="Ism familiya"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Lavozim</label>
+              <Input
+                className="h-11 rounded-xl"
+                placeholder="Murojaat qilgan lavozim"
+                value={appliedFor}
+                onChange={(e) => setAppliedFor(e.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Sana</label>
+              <Input
+                className="h-11 rounded-xl"
+                placeholder="masalan: 14.07.2023"
+                value={appliedDate}
+                onChange={(e) => setAppliedDate(e.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Email</label>
+              <Input
+                className="h-11 rounded-xl"
+                type="email"
+                placeholder="email@example.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Telefon (ixtiyoriy)</label>
+              <Input
+                className="h-11 rounded-xl"
+                placeholder="+998 90 123 45 67"
+                value={mobile}
+                onChange={(e) => setMobile(e.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Status</label>
+              <Select value={status} onValueChange={(v) => setStatus(v as CandidateRow["status"])}>
+                <SelectTrigger className="h-11 w-full rounded-xl">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {STATUS_OPTIONS.map((opt) => (
+                    <SelectItem key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <DialogFooter className="gap-2 pt-2">
+              <Button variant="outline" className="rounded-xl" onClick={() => setOpen(false)}>
+                Bekor qilish
+              </Button>
+              <Button
+                className="rounded-xl bg-primary-color hover:bg-primary-color/90 text-white"
+                onClick={submit}
+                disabled={
+                  createMutation.isPending ||
+                  updateMutation.isPending ||
+                  !name.trim() ||
+                  !appliedFor.trim() ||
+                  !appliedDate.trim() ||
+                  !email.trim()
+                }
+              >
+                {editingId
+                  ? updateMutation.isPending ? "Saqlanmoqda..." : "Saqlash"
+                  : createMutation.isPending ? "Qo‘shilmoqda..." : "Qo‘shish"}
+              </Button>
+            </DialogFooter>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!deleteConfirmRow} onOpenChange={(open) => !open && setDeleteConfirmRow(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Nomzodni o‘chirish</DialogTitle>
+            <DialogDescription>
+              Ushbu nomzodni o‘chirmoqchimisiz?{" "}
+              {deleteConfirmRow && (
+                <span className="font-medium text-foreground">
+                  «{deleteConfirmRow.name}» — {deleteConfirmRow.appliedFor}
+                </span>
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" className="rounded-xl" onClick={() => setDeleteConfirmRow(null)}>
+              Bekor qilish
+            </Button>
+            <Button
+              variant="destructive"
+              className="rounded-xl"
+              onClick={() => deleteConfirmRow && deleteMutation.mutate(deleteConfirmRow.id)}
+              disabled={deleteMutation.isPending}
+            >
+              {deleteMutation.isPending ? "O‘chirilmoqda..." : "O‘chirish"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

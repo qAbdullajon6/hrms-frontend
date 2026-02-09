@@ -14,13 +14,17 @@ const ConfirmLeaveModal = ({
   setOpen,
   onConfirm,
   title,
-  desc
+  desc,
+  cancelLabel = "Cancel",
+  confirmLabel = "Yes",
 }: {
   open: boolean;
   setOpen: (value: boolean) => void;
   onConfirm: () => void;
   title: string;
   desc: string;
+  cancelLabel?: string;
+  confirmLabel?: string;
 }) => {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -33,16 +37,17 @@ const ConfirmLeaveModal = ({
         </DialogHeader>
         <DialogFooter className="flex justify-end gap-3">
           <DialogClose asChild>
-            <Button variant="outline">Cancel</Button>
+            <Button variant="outline" className="rounded-xl">{cancelLabel}</Button>
           </DialogClose>
           <Button
             variant="destructive"
+            className="rounded-xl"
             onClick={() => {
               onConfirm();
               setOpen(false);
             }}
           >
-            Yes
+            {confirmLabel}
           </Button>
         </DialogFooter>
       </DialogContent>

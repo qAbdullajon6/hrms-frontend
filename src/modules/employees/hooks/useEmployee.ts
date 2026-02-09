@@ -3,7 +3,14 @@ import { employeeCreate, employeeDelete, employeeGetById, employeeList, employee
 import type { EmployeesListResponse } from "../service/employeeApi";
 
 export const useEmployeesList = (
-  params: { page?: number; limit?: number; search?: string; departmentIds?: string; workMode?: "office" | "remote" } = {}
+  params: {
+    page?: number;
+    limit?: number;
+    search?: string;
+    departmentIds?: string;
+    workMode?: "office" | "remote";
+    roles?: string;
+  } = {}
 ) => {
   return useQuery<EmployeesListResponse>({
     queryKey: ["employees-v2", params],

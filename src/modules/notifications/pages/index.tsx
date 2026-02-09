@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { BriefcaseBusiness, LockKeyhole, MessageCircleWarning, Search, UserRound } from "lucide-react";
 
 import { Card, CardContent } from "@/components/ui/card";
@@ -6,7 +7,8 @@ import { Input } from "@/components/ui/input";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { usePageHeader } from "@/layout/page-header";
 
-import { mockNotifications, type NotificationRow } from "../data/mockNotifications";
+import { getNotificationsList } from "../service/notificationsApi";
+import type { NotificationRow } from "../service/notificationsApi";
 
 function initials(name: string) {
   return name
@@ -41,14 +43,10 @@ export default function NotificationsPage() {
     return () => setHeader(null);
   }, [setHeader]);
 
-  const rows = useMemo(() => {
-    const t = q.trim().toLowerCase();
-    if (!t) return mockNotifications;
-    return mockNotifications.filter((n) => {
-      const hay = `${n.title} ${n.message} ${n.time}`.toLowerCase();
-      return hay.includes(t);
-    });
-  }, [q]);
+  const { data: rows = [], isLoading, isError } = useQuery({
+    queryKey: ["notifications", q],
+    queryFn: () => getNotificationsList(q.trim() || undefined),
+  });
 
   return (
     <div className="space-y-6">
@@ -63,6 +61,11 @@ export default function NotificationsPage() {
 
       <Card className="border border-gray-200 dark:border-gray-800 rounded-2xl shadow-sm">
         <CardContent className="p-0">
+          {isLoading ? (
+            <div className="py-10 text-center text-sm text-gray-500">Loading...</div>
+          ) : isError ? (
+            <div className="py-10 text-center text-sm text-red-500">Failed to load notifications.</div>
+          ) : (
           <div className="divide-y divide-gray-100 dark:divide-gray-800">
             {rows.map((n) => (
               <div key={n.id} className="flex items-start justify-between gap-6 px-6 py-5">
@@ -91,6 +94,7 @@ export default function NotificationsPage() {
               </div>
             ))}
           </div>
+          )}
         </CardContent>
       </Card>
     </div>

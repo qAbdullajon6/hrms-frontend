@@ -4,7 +4,7 @@ import type { PayloadAction } from '@reduxjs/toolkit';
 interface User {
   id: string;
   email: string;
-  role?: "admin" | "employee";
+  role?: string;
   createdAt: string;
   updatedAt: string;
 

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import {
   ChevronLeft,
   ChevronRight,
@@ -28,9 +29,10 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-
 import { usePageHeader } from "@/layout/page-header";
-import { getDepartmentByKey } from "../data/mockDepartments";
+import { getDepartmentById } from "@/modules/employees/service/lookupsApi";
+import { useProfile } from "@/modules/auth/hooks/useAuth";
+import { canManageEmployees } from "@/config/roles";
 
 function initials(name: string) {
   return name
@@ -45,14 +47,19 @@ export default function DepartmentDetailsPage() {
   const navigate = useNavigate();
   const { deptKey } = useParams();
   const { setHeader } = usePageHeader();
+  const { data: profile } = useProfile();
+  const canManage = canManageEmployees(profile?.role);
 
-  const dept = useMemo(() => getDepartmentByKey(deptKey || ""), [deptKey]);
+  const { data: dept, isLoading, isError } = useQuery({
+    queryKey: ["department", deptKey],
+    queryFn: () => getDepartmentById(deptKey!),
+    enabled: !!deptKey,
+  });
 
   const [search, setSearch] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [limit, setLimit] = useState(10);
   const [filterOpen, setFilterOpen] = useState(false);
-
   const [onlyOffice, setOnlyOffice] = useState(false);
   const [onlyRemote, setOnlyRemote] = useState(false);
 
@@ -64,8 +71,8 @@ export default function DepartmentDetailsPage() {
   }, [dept, setHeader]);
 
   const rows = useMemo(() => {
-    const t = search.trim().toLowerCase();
     let list = dept?.members ?? [];
+    const t = search.trim().toLowerCase();
     if (t) {
       list = list.filter((m) => {
         const hay = `${m.employeeId || ""} ${m.name} ${m.role}`.toLowerCase();
@@ -84,18 +91,6 @@ export default function DepartmentDetailsPage() {
     return rows.slice(start, start + limit);
   }, [rows, page, limit]);
 
-  useEffect(() => {
-    if (currentPage > totalPages) setCurrentPage(1);
-  }, [currentPage, totalPages]);
-
-  if (!dept) {
-    return (
-      <div className="rounded-2xl bg-white p-6 shadow-sm">
-        <div className="text-sm text-muted-foreground">Department not found.</div>
-      </div>
-    );
-  }
-
   const visiblePages = useMemo(() => {
     const maxVisible = 5;
     let start = Math.max(1, page - Math.floor(maxVisible / 2));
@@ -105,6 +100,34 @@ export default function DepartmentDetailsPage() {
     for (let p = start; p <= end; p++) pages.push(p);
     return pages;
   }, [page, totalPages]);
+
+  useEffect(() => {
+    if (currentPage > totalPages) setCurrentPage(1);
+  }, [currentPage, totalPages]);
+
+  if (!deptKey) {
+    return (
+      <div className="rounded-2xl bg-white p-6 shadow-sm">
+        <div className="text-sm text-muted-foreground">Department ID is required.</div>
+      </div>
+    );
+  }
+
+  if (isLoading) {
+    return (
+      <div className="rounded-2xl bg-white p-6 shadow-sm">
+        <div className="text-sm text-muted-foreground">Loading...</div>
+      </div>
+    );
+  }
+
+  if (isError || !dept) {
+    return (
+      <div className="rounded-2xl bg-white p-6 shadow-sm">
+        <div className="text-sm text-muted-foreground">Department not found.</div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -125,19 +148,16 @@ export default function DepartmentDetailsPage() {
             </div>
 
             <div className="flex items-center gap-3">
-              <Button
-                className="h-10 rounded-xl bg-primary-color text-white hover:bg-primary-color/90"
-                onClick={() => navigate("/employees/add")}
-              >
-                <Plus className="mr-2 h-4 w-4" />
-                Add New Employee
-              </Button>
-
-              <Button
-                variant="outline"
-                className="h-10 rounded-xl"
-                onClick={() => setFilterOpen(true)}
-              >
+              {canManage && (
+                <Button
+                  className="h-10 rounded-xl bg-primary-color text-white hover:bg-primary-color/90"
+                  onClick={() => navigate("/employees/add")}
+                >
+                  <Plus className="mr-2 h-4 w-4" />
+                  Add New Employee
+                </Button>
+              )}
+              <Button variant="outline" className="h-10 rounded-xl" onClick={() => setFilterOpen(true)}>
                 <SlidersHorizontal className="mr-2 h-4 w-4" />
                 Filter
               </Button>
@@ -163,9 +183,7 @@ export default function DepartmentDetailsPage() {
               <TableBody>
                 {paginated.map((m) => (
                   <TableRow key={m.id} className="border-b last:border-b-0">
-                    <TableCell className="font-medium text-foreground">
-                      {m.employeeId || "-"}
-                    </TableCell>
+                    <TableCell className="font-medium text-foreground">{m.employeeId || "-"}</TableCell>
                     <TableCell>
                       <div className="flex items-center gap-3">
                         <Avatar className="h-8 w-8">
@@ -173,26 +191,15 @@ export default function DepartmentDetailsPage() {
                           <AvatarFallback>{initials(m.name)}</AvatarFallback>
                         </Avatar>
                         <div className="min-w-0">
-                          <div className="truncate text-sm font-medium text-foreground">
-                            {m.name}
-                          </div>
-                          <div className="truncate text-xs text-muted-foreground">
-                            {m.email || ""}
-                          </div>
+                          <div className="truncate text-sm font-medium text-foreground">{m.name}</div>
+                          <div className="truncate text-xs text-muted-foreground">{m.email || ""}</div>
                         </div>
                       </div>
                     </TableCell>
-                    <TableCell className="text-sm text-muted-foreground">
-                      {m.role}
-                    </TableCell>
-                    <TableCell className="text-sm text-muted-foreground">
-                      {m.employeeType || "-"}
-                    </TableCell>
+                    <TableCell className="text-sm text-muted-foreground">{m.role}</TableCell>
+                    <TableCell className="text-sm text-muted-foreground">{m.employeeType || "-"}</TableCell>
                     <TableCell>
-                      <Badge
-                        variant="secondary"
-                        className="bg-[#7152F30D] text-primary-color hover:bg-[#7152F30D]"
-                      >
+                      <Badge variant="secondary" className="bg-[#7152F30D] text-primary-color hover:bg-[#7152F30D]">
                         {m.status || "Permanent"}
                       </Badge>
                     </TableCell>
@@ -201,24 +208,24 @@ export default function DepartmentDetailsPage() {
                         <button
                           type="button"
                           className="rounded-md p-2 hover:bg-muted/50"
-                          onClick={() => toast.message("Static UI", { description: "View action is not wired yet." })}
+                          onClick={() => navigate(`/employees/${m.id}`)}
                         >
                           <Eye className="h-4 w-4" />
                         </button>
-                        <button
-                          type="button"
-                          className="rounded-md p-2 hover:bg-muted/50"
-                          onClick={() => toast.message("Static UI", { description: "Edit action is not wired yet." })}
-                        >
-                          <Pencil className="h-4 w-4" />
-                        </button>
-                        <button
-                          type="button"
-                          className="rounded-md p-2 hover:bg-muted/50"
-                          onClick={() => toast.message("Static UI", { description: "Delete action is not wired yet." })}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
+                        {canManage && (
+                          <>
+                            <button
+                              type="button"
+                              className="rounded-md p-2 hover:bg-muted/50"
+                              onClick={() => navigate(`/employees/${m.id}`)}
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </button>
+                            <button type="button" className="rounded-md p-2 hover:bg-muted/50" onClick={() => toast.message("Delete", { description: "Delete action." })}>
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </>
+                        )}
                       </div>
                     </TableCell>
                   </TableRow>
@@ -256,8 +263,7 @@ export default function DepartmentDetailsPage() {
 
             <div className="flex items-center justify-between gap-3 md:justify-end">
               <div className="text-sm text-muted-foreground">
-                Showing {(page - 1) * limit + 1} to{" "}
-                {Math.min(page * limit, rows.length)} out of {rows.length} records
+                Showing {(page - 1) * limit + 1} to {Math.min(page * limit, rows.length)} out of {rows.length} records
               </div>
               <div className="flex items-center gap-2">
                 <Button
@@ -268,7 +274,6 @@ export default function DepartmentDetailsPage() {
                 >
                   <ChevronLeft className="h-4 w-4" />
                 </Button>
-
                 {visiblePages.map((p) => (
                   <Button
                     key={p}
@@ -279,7 +284,6 @@ export default function DepartmentDetailsPage() {
                     {p}
                   </Button>
                 ))}
-
                 <Button
                   variant="outline"
                   className="h-9 w-9 rounded-xl p-0"
@@ -299,28 +303,18 @@ export default function DepartmentDetailsPage() {
           <DialogHeader>
             <DialogTitle>Filter</DialogTitle>
           </DialogHeader>
-
           <div className="space-y-4">
             <div className="text-sm font-medium">Work Type</div>
             <div className="space-y-2">
               <div className="flex items-center gap-2">
-                <Checkbox
-                  id="office"
-                  checked={onlyOffice}
-                  onCheckedChange={(v) => setOnlyOffice(Boolean(v))}
-                />
+                <Checkbox id="office" checked={onlyOffice} onCheckedChange={(v) => setOnlyOffice(Boolean(v))} />
                 <Label htmlFor="office">Office</Label>
               </div>
               <div className="flex items-center gap-2">
-                <Checkbox
-                  id="remote"
-                  checked={onlyRemote}
-                  onCheckedChange={(v) => setOnlyRemote(Boolean(v))}
-                />
+                <Checkbox id="remote" checked={onlyRemote} onCheckedChange={(v) => setOnlyRemote(Boolean(v))} />
                 <Label htmlFor="remote">Remote</Label>
               </div>
             </div>
-
             <div className="flex justify-end gap-2">
               <Button
                 variant="outline"
@@ -348,4 +342,3 @@ export default function DepartmentDetailsPage() {
     </div>
   );
 }
-

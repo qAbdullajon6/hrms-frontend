@@ -18,9 +18,9 @@ export const jobStatusMeta: Record<
   JobStatus,
   { title: string; dotClass: string }
 > = {
-  active: { title: "Active Jobs", dotClass: "bg-amber-400" },
-  inactive: { title: "Inactive Jobs", dotClass: "bg-rose-400" },
-  completed: { title: "Completed Jobs", dotClass: "bg-emerald-400" },
+  active: { title: "Faol vakansiyalar", dotClass: "bg-amber-400" },
+  inactive: { title: "Nofaol vakansiyalar", dotClass: "bg-rose-400" },
+  completed: { title: "Yakunlangan vakansiyalar", dotClass: "bg-emerald-400" },
 };
 
 export const mockJobs: Record<JobStatus, JobCard[]> = {

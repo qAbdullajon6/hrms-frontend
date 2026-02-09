@@ -21,6 +21,8 @@ export interface DashboardStats {
     change: string;
     trend: string;
   };
+  /** ISO date string when stats were computed (for "Update: ..." label) */
+  lastUpdated?: string;
 }
 
 export interface AttendanceData {
@@ -31,7 +33,9 @@ export interface AttendanceData {
 }
 
 export interface RecentAttendance {
+  employeeId: string | null;
   name: string;
+  avatarUrl: string | null;
   designation: string;
   type: string;
   checkIn: string;
@@ -50,5 +54,30 @@ export const getAttendanceOverview = async (): Promise<AttendanceData[]> => {
 
 export const getRecentAttendance = async (): Promise<RecentAttendance[]> => {
   const response = await $api.get('/dashboard/recent-attendance');
+  return response.data;
+};
+
+export interface ScheduleEventItem {
+  time: string;
+  title: string;
+  subtitle: string | null;
+}
+
+export interface ScheduleDayItem {
+  date: string;
+  dateLabel: string;
+  events: ScheduleEventItem[];
+}
+
+export interface ScheduleResponse {
+  datesWithEvents: number[];
+  eventsByDate: Record<string, ScheduleEventItem[]>;
+  eventsList: ScheduleDayItem[];
+}
+
+export const getSchedule = async (month: number, year: number): Promise<ScheduleResponse> => {
+  const response = await $api.get<ScheduleResponse>('/dashboard/schedule', {
+    params: { month, year },
+  });
   return response.data;
 };

@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { CalendarDays, CirclePlus, Search } from "lucide-react";
 import { toast } from "sonner";
 
@@ -8,34 +9,52 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { usePageHeader } from "@/layout/page-header";
+import { useProfile } from "@/modules/auth/hooks/useAuth";
+import { canManageHolidays } from "@/config/roles";
 
-import { mockHolidays, type HolidayRow } from "../data/mockHolidays";
+import { getHolidays, getHolidaysAll, createHoliday, type HolidayRow } from "../service/holidaysApi";
+
+type TabValue = "all" | "upcoming" | "past";
 
 export default function HolidaysPage() {
   const { setHeader } = usePageHeader();
+  const { data: profile } = useProfile();
+  const canManage = canManageHolidays(profile?.role);
 
   useEffect(() => {
-    setHeader({ title: "Holidays", subtitle: "All Holiday Lists" });
+    setHeader({ title: "Ta'tillar", subtitle: "Barcha bayramlar ro'yxati" });
     return () => setHeader(null);
   }, [setHeader]);
 
   const [search, setSearch] = useState("");
-  const [tab, setTab] = useState<"upcoming" | "past">("upcoming");
+  const [tab, setTab] = useState<TabValue>("upcoming");
   const [open, setOpen] = useState(false);
 
   const [holidayName, setHolidayName] = useState("");
   const [holidayDate, setHolidayDate] = useState("");
+  const queryClient = useQueryClient();
 
-  const rows = useMemo(() => {
-    const t = search.trim().toLowerCase();
-    return mockHolidays
-      .filter((r) => r.bucket === tab)
-      .filter((r) => {
-        if (!t) return true;
-        const hay = `${r.dateLabel} ${r.day} ${r.name}`.toLowerCase();
-        return hay.includes(t);
-      });
-  }, [search, tab]);
+  const { data: rows = [], isLoading, isError } = useQuery({
+    queryKey: ["holidays", tab, search],
+    queryFn: () =>
+      tab === "all"
+        ? getHolidaysAll(search.trim() || undefined)
+        : getHolidays(tab, search.trim() || undefined),
+  });
+
+  const createMutation = useMutation({
+    mutationFn: (body: { name: string; date: string }) => createHoliday(body),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["holidays"] });
+      setOpen(false);
+      setHolidayName("");
+      setHolidayDate("");
+      toast.success("Bayram qo‘shildi.");
+    },
+    onError: (e: unknown) => {
+      toast.error((e as { response?: { data?: { message?: string } } })?.response?.data?.message || "Bayram qo‘shilmadi.");
+    },
+  });
 
   const openModal = () => {
     setHolidayName("");
@@ -44,8 +63,11 @@ export default function HolidaysPage() {
   };
 
   const submit = () => {
-    toast.message("Static UI", { description: "Holiday added (not wired yet)." });
-    setOpen(false);
+    if (!holidayName.trim() || !holidayDate) {
+      toast.error("Nom va sana to‘ldirilishi shart.");
+      return;
+    }
+    createMutation.mutate({ name: holidayName.trim(), date: holidayDate });
   };
 
   return (
@@ -57,54 +79,67 @@ export default function HolidaysPage() {
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
               <Input
                 className="pl-10 h-11 rounded-xl"
-                placeholder="Search"
+                placeholder="Qidirish"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
             </div>
 
-            <Button
-              className="h-11 rounded-xl w-fit bg-primary-color hover:bg-primary-color/90 text-white flex items-center gap-2"
-              onClick={openModal}
-            >
-              <CirclePlus className="w-4 h-4" />
-              Add New Holiday
-            </Button>
+            {canManage && (
+              <Button
+                className="h-11 rounded-xl w-fit bg-primary-color hover:bg-primary-color/90 text-white flex items-center gap-2"
+                onClick={openModal}
+              >
+                <CirclePlus className="w-4 h-4" />
+                Yangi bayram qo'shish
+              </Button>
+            )}
           </div>
         </CardContent>
-      </Card>
 
-      <Card className="border border-gray-200 dark:border-gray-800 rounded-2xl shadow-sm">
-        <CardContent className="p-0">
+        <CardContent className="px-6 pb-6 pt-0">
           <div className="overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="w-[240px]">Date</TableHead>
-                  <TableHead className="w-[160px]">Day</TableHead>
-                  <TableHead>Holiday Name</TableHead>
+                  <TableHead className="w-[240px]">Sana</TableHead>
+                  <TableHead className="w-[160px]">Kun</TableHead>
+                  <TableHead>Bayram nomi</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {rows.map((r: HolidayRow) => (
-                  <TableRow key={r.id} className="group">
-                    <TableCell className="relative">
-                      <span
-                        className={`absolute left-0 top-0 h-full w-[3px] ${
-                          tab === "upcoming" ? "bg-primary-color" : "bg-gray-200"
-                        } opacity-0 group-hover:opacity-100`}
-                      />
-                      <div className="pl-3 text-gray-700 dark:text-gray-200">{r.dateLabel}</div>
-                    </TableCell>
-                    <TableCell className="text-gray-600 dark:text-gray-300">{r.day}</TableCell>
-                    <TableCell className="text-gray-700 dark:text-gray-200">{r.name}</TableCell>
-                  </TableRow>
-                ))}
-
-                {rows.length === 0 ? (
+                {isLoading ? (
                   <TableRow>
-                    <TableCell colSpan={3} className="py-10 text-center text-sm text-gray-500 dark:text-gray-400">
-                      No holidays found.
+                    <TableCell colSpan={3} className="py-10 text-center text-sm text-muted-foreground">
+                      Yuklanmoqda...
+                    </TableCell>
+                  </TableRow>
+                ) : isError ? (
+                  <TableRow>
+                    <TableCell colSpan={3} className="py-10 text-center text-sm text-red-500">
+                      Bayramlar yuklanmadi.
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  rows.map((r: HolidayRow) => (
+                    <TableRow key={r.id}>
+                      <TableCell className="relative">
+                        <span
+                          className={`absolute left-0 top-0 h-full w-[3px] rounded-r ${
+                            r.bucket === "upcoming" ? "bg-primary-color" : "bg-transparent"
+                          }`}
+                        />
+                        <div className="pl-3 text-gray-700 dark:text-gray-200">{r.dateLabel}</div>
+                      </TableCell>
+                      <TableCell className="text-gray-600 dark:text-gray-300">{r.day}</TableCell>
+                      <TableCell className="text-gray-700 dark:text-gray-200">{r.name}</TableCell>
+                    </TableRow>
+                  ))
+                )}
+                {!isLoading && !isError && rows.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={3} className="py-10 text-center text-sm text-muted-foreground">
+                      Bayramlar topilmadi.
                     </TableCell>
                   </TableRow>
                 ) : null}
@@ -112,26 +147,37 @@ export default function HolidaysPage() {
             </Table>
           </div>
 
-          <div className="flex items-center gap-6 px-5 py-4">
+          {/* Filtr — pastda, avvalgidek: Barchasi, Kelgusi, O'tgan */}
+          <div className="flex items-center gap-6 px-0 py-4">
             <button
               type="button"
               className={`flex items-center gap-2 text-sm font-medium ${
-                tab === "upcoming" ? "text-gray-900" : "text-gray-500"
+                tab === "all" ? "text-gray-900 dark:text-gray-100" : "text-gray-500 dark:text-gray-400"
               }`}
-              onClick={() => setTab("upcoming")}
+              onClick={() => setTab("all")}
             >
-              <span className={`h-2 w-2 rounded-full ${tab === "upcoming" ? "bg-primary-color" : "bg-gray-300"}`} />
-              Upcoming
+              <span className={`h-2 w-2 rounded-full ${tab === "all" ? "bg-primary-color" : "bg-gray-300 dark:bg-gray-600"}`} />
+              Barchasi
             </button>
             <button
               type="button"
               className={`flex items-center gap-2 text-sm font-medium ${
-                tab === "past" ? "text-gray-900" : "text-gray-500"
+                tab === "upcoming" ? "text-gray-900 dark:text-gray-100" : "text-gray-500 dark:text-gray-400"
+              }`}
+              onClick={() => setTab("upcoming")}
+            >
+              <span className={`h-2 w-2 rounded-full ${tab === "upcoming" ? "bg-primary-color" : "bg-gray-300 dark:bg-gray-600"}`} />
+              Kelgusi
+            </button>
+            <button
+              type="button"
+              className={`flex items-center gap-2 text-sm font-medium ${
+                tab === "past" ? "text-gray-900 dark:text-gray-100" : "text-gray-500 dark:text-gray-400"
               }`}
               onClick={() => setTab("past")}
             >
-              <span className={`h-2 w-2 rounded-full ${tab === "past" ? "bg-primary-color" : "bg-gray-300"}`} />
-              Past Holidays
+              <span className={`h-2 w-2 rounded-full ${tab === "past" ? "bg-primary-color" : "bg-gray-300 dark:bg-gray-600"}`} />
+              O'tgan
             </button>
           </div>
         </CardContent>
@@ -140,13 +186,13 @@ export default function HolidaysPage() {
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Add New Holiday</DialogTitle>
+            <DialogTitle>Yangi bayram qo'shish</DialogTitle>
           </DialogHeader>
 
           <div className="space-y-4">
             <Input
               className="h-11 rounded-xl"
-              placeholder="Holiday Name"
+              placeholder="Bayram nomi"
               value={holidayName}
               onChange={(e) => setHolidayName(e.target.value)}
             />
@@ -156,7 +202,7 @@ export default function HolidaysPage() {
               <Input
                 className="h-11 rounded-xl pr-10"
                 type="date"
-                placeholder="Select Date"
+                placeholder="Sanani tanlang"
                 value={holidayDate}
                 onChange={(e) => setHolidayDate(e.target.value)}
               />
@@ -164,10 +210,10 @@ export default function HolidaysPage() {
 
             <div className="flex justify-end gap-3 pt-2">
               <Button variant="outline" className="h-11 rounded-xl w-28" onClick={() => setOpen(false)}>
-                Cancel
+                Bekor qilish
               </Button>
               <Button className="h-11 rounded-xl w-28 bg-primary-color hover:bg-primary-color/90 text-white" onClick={submit}>
-                Add
+                Qo'shish
               </Button>
             </div>
           </div>

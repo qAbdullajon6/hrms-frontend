@@ -6,16 +6,18 @@ import { z } from 'zod';
 import { Button } from '@/components/ui/button';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { resetStepOne } from '@/features/employees/step1';
 import { resetStepTwo } from '@/features/employees/step2';
-import { resetDocuments } from '@/features/employees/step3'; // Updated to use resetDocuments
-import { resetStepFour, updateStepFourValues } from '@/features/employees/step4';
+import { resetDocuments } from '@/features/employees/step3';
+import { resetStepFour, updateStepFourValues, ROLE_OPTIONS, type StepFourRole } from '@/features/employees/step4';
+import { getRoleLabel } from '@/config/roles';
 import { useEmployeeCreate, useUpdateEmployee } from '../hooks/useEmployee';
 import type { EmployeeType } from '../types';
 
 const formSchema = z.object({
-  // REQUIRED (loginEmail)
   email: z.string().email({ message: 'Noto‘g‘ri email manzili.' }),
+  role: z.enum(ROLE_OPTIONS as unknown as [string, ...string[]]),
   slackId: z.string().optional(),
   skypeId: z.string().optional(),
   githubId: z.string().optional(),
@@ -40,7 +42,7 @@ const StepFour = () => {
   });
 
   const onSubmit: SubmitHandler<FormValues> = async (values) => {
-    dispatch(updateStepFourValues(values));
+    dispatch(updateStepFourValues({ ...values, role: values.role as StepFourRole }));
 
     const formData = new FormData();
 
@@ -88,6 +90,7 @@ const StepFour = () => {
 
     const accountAccess = {
       loginEmail: values.email,
+      role: values.role || stepFour.role || "employee",
       slackId: values.slackId,
       skypeId: values.skypeId,
       githubId: values.githubId,
@@ -174,11 +177,12 @@ const StepFour = () => {
   };
 
   return (
-    <div className="min-h-screen p-4 w-full">
+    <div className="w-full min-w-0 p-4 sm:p-6">
+      <div className="max-w-4xl">
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
           {form.formState.errors.root && (
-            <div className="bg-red-100 border border-red-400 text-red-600 p-4 rounded-md">
+            <div className="bg-red-100 dark:bg-red-900/30 border border-red-400 dark:border-red-800 text-red-600 dark:text-red-300 p-4 rounded-md">
               {form.formState.errors.root.message}
             </div>
           )}
@@ -193,7 +197,7 @@ const StepFour = () => {
               name="email"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Email manzili</FormLabel>
+                  <FormLabel>Login email (tizimga kirish)</FormLabel>
                   <FormControl>
                     <Input
                       inputSize="lg"
@@ -203,6 +207,30 @@ const StepFour = () => {
                       aria-label="Email manzili"
                     />
                   </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="role"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Rol (Admin, HR, Xodim, …)</FormLabel>
+                  <Select value={field.value} onValueChange={field.onChange}>
+                    <FormControl>
+                      <SelectTrigger size="lg" className="w-full text-lg px-4 py-3 rounded-xl">
+                        <SelectValue placeholder="Rolni tanlang" />
+                      </SelectTrigger>
+                    </FormControl>
+                    <SelectContent>
+                      {ROLE_OPTIONS.map((r) => (
+                        <SelectItem key={r} value={r}>
+                          {getRoleLabel(r)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                   <FormMessage />
                 </FormItem>
               )}
@@ -282,6 +310,7 @@ const StepFour = () => {
           </div>
         </form>
       </Form>
+      </div>
     </div>
   );
 };

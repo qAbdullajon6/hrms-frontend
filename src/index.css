@@ -188,3 +188,63 @@ h1 {
     @apply bg-background text-foreground;
   }
 }
+
+/* Notifications dropdown: ingichka scrollbar, scroll faqat kerak bo‘lganda */
+.notifications-dropdown-list {
+  scrollbar-width: thin;
+  scrollbar-color: #d1d5db transparent;
+}
+.dark .notifications-dropdown-list {
+  scrollbar-color: #4b5563 transparent;
+}
+.notifications-dropdown-list::-webkit-scrollbar {
+  width: 6px;
+}
+.notifications-dropdown-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+.notifications-dropdown-list::-webkit-scrollbar-thumb {
+  background-color: #d1d5db;
+  border-radius: 3px;
+}
+.dark .notifications-dropdown-list::-webkit-scrollbar-thumb {
+  background-color: #4b5563;
+}
+
+/* Employees jadvali: juda ingichka, chiroyli gorizontal scrollbar */
+.employees-table-scroll,
+.employees-table-scroll [data-slot="table-container"] {
+  scrollbar-width: thin;
+  scrollbar-gutter: stable;
+  scrollbar-color: rgba(0, 0, 0, 0.2) transparent;
+}
+.dark .employees-table-scroll,
+.dark .employees-table-scroll [data-slot="table-container"] {
+  scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+}
+.employees-table-scroll::-webkit-scrollbar,
+.employees-table-scroll [data-slot="table-container"]::-webkit-scrollbar {
+  height: 5px;
+}
+.employees-table-scroll::-webkit-scrollbar-track,
+.employees-table-scroll [data-slot="table-container"]::-webkit-scrollbar-track {
+  background: transparent;
+  margin: 0 4px;
+}
+.employees-table-scroll::-webkit-scrollbar-thumb,
+.employees-table-scroll [data-slot="table-container"]::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.18);
+  border-radius: 999px;
+}
+.employees-table-scroll::-webkit-scrollbar-thumb:hover,
+.employees-table-scroll [data-slot="table-container"]::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 0, 0, 0.28);
+}
+.dark .employees-table-scroll::-webkit-scrollbar-thumb,
+.dark .employees-table-scroll [data-slot="table-container"]::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.2);
+}
+.dark .employees-table-scroll::-webkit-scrollbar-thumb:hover,
+.dark .employees-table-scroll [data-slot="table-container"]::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.35);
+}

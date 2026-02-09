@@ -86,14 +86,16 @@ const StepTwo = () => {
   };
 
   return (
+    <div className="w-full min-w-0 p-4 sm:p-6">
+      <div className="max-w-4xl">
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
         {form.formState.errors.root && (
-          <div className="bg-red-100 border border-red-300 text-red-700 p-3 rounded-md text-sm">
+          <div className="bg-red-100 dark:bg-red-900/30 border border-red-300 dark:border-red-800 text-red-700 dark:text-red-300 p-3 rounded-md text-sm">
             {form.formState.errors.root.message}
           </div>
         )}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
           <FormField
             control={form.control}
             name="employeeid"
@@ -287,6 +289,8 @@ const StepTwo = () => {
         </div>
       </form>
     </Form>
+      </div>
+    </div>
   );
 };
 

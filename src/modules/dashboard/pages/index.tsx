@@ -1,7 +1,10 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import { Calendar, ChevronDown, Users, Briefcase, Clock, MapPin, UserCheck, Triangle, ChevronLeft, ChevronRight, EllipsisVertical } from 'lucide-react';
-import { useDashboardStats, useAttendanceOverview, useRecentAttendance } from '../hooks/useDashboard';
+import { useDashboardStats, useAttendanceOverview, useRecentAttendance, useSchedule } from '../hooks/useDashboard';
 import type { AttendanceData } from '../service/dashboardApi';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { API_URL } from '@/http';
 
 const Dashboard = () => {
   // Fetch dashboard data from APIs
@@ -9,56 +12,59 @@ const Dashboard = () => {
   const { data: attendanceOverview } = useAttendanceOverview();
   const { data: recentAttendance } = useRecentAttendance();
 
+  const now = useMemo(() => new Date(), []);
+  const [currentMonth, setCurrentMonth] = useState(now.getMonth());
+  const [currentYear, setCurrentYear] = useState(now.getFullYear());
+  const { data: scheduleData, isLoading: scheduleLoading } = useSchedule(currentMonth, currentYear);
+
+  const updateLabel = dashboardStats?.lastUpdated
+    ? `Update: ${new Date(dashboardStats.lastUpdated).toLocaleDateString()}`
+    : '';
+
   const stats = dashboardStats ? [
     {
       title: 'Total Employee',
       value: dashboardStats.totalEmployees.value.toString(),
       change: dashboardStats.totalEmployees.change,
       trend: dashboardStats.totalEmployees.trend,
-      period: `Update: ${new Date().toLocaleDateString()}`
+      period: updateLabel
     },
     {
       title: 'Total Applicant',
       value: dashboardStats.totalApplicants.value.toString(),
       change: dashboardStats.totalApplicants.change,
       trend: dashboardStats.totalApplicants.trend,
-      period: `Update: ${new Date().toLocaleDateString()}`
+      period: updateLabel
     },
     {
       title: 'Today Attendance',
       value: dashboardStats.todayAttendance.value.toString(),
       change: dashboardStats.todayAttendance.change,
       trend: dashboardStats.todayAttendance.trend,
-      period: `Update: ${new Date().toLocaleDateString()}`
+      period: updateLabel
     },
     {
       title: 'Total Projects',
       value: dashboardStats.totalProjects.value.toString(),
       change: dashboardStats.totalProjects.change,
       trend: dashboardStats.totalProjects.trend,
-      period: `Update: ${new Date().toLocaleDateString()}`
+      period: updateLabel
     }
   ] : [];
 
-  const employees = recentAttendance?.map(attendance => ({
+  const employees = (recentAttendance ?? []).map(attendance => {
+    const rawAvatar = attendance.avatarUrl ?? null;
+    const avatarUrl = rawAvatar && !rawAvatar.startsWith('http') ? `${API_URL}${rawAvatar}` : rawAvatar;
+    return {
+    employeeId: attendance.employeeId,
     name: attendance.name,
+    avatarUrl,
     designation: attendance.designation,
-    type: attendance.type,
+    type: attendance.type === 'Remote' ? 'Remote' : 'Office',
     checkIn: attendance.checkIn,
-    status: attendance.status === 'present' ? 'On Time' :
-            attendance.status === 'late' ? 'Late' : 'Absent'
-  })) || [
-    { name: 'Leonie Watson', designation: 'Team Lead - Design', type: 'Office', checkIn: '09:27 AM', status: 'On Time' },
-    { name: 'Darlene Robertson', designation: 'Web Designer', type: 'Office', checkIn: '10:15 AM', status: 'Late' },
-    { name: 'Jacob Jones', designation: 'Medical Assistant', type: 'Remote', checkIn: '10:24 AM', status: 'Late' },
-    { name: 'Kathryn Murphy', designation: 'Marketing Coordinator', type: 'Office', checkIn: '09:10 AM', status: 'On Time' },
-    { name: 'Leslie Alexander', designation: 'Data Analyst', type: 'Office', checkIn: '09:15 AM', status: 'On Time' },
-    { name: 'Ronald Richards', designation: 'Python Developer', type: 'Remote', checkIn: '09:29 AM', status: 'On Time' },
-    { name: 'Jenny Wilson', designation: 'React JS Developer', type: 'Remote', checkIn: '11:30 AM', status: 'Late' }
-  ];
-
-  const [currentMonth, setCurrentMonth] = useState(1); // February = 1 (0-indexed)
-  const [currentYear, setCurrentYear] = useState(2025);
+    status: attendance.status === 'Late' ? 'Late' : (attendance.status === 'On Time' ? 'On Time' : attendance.status)
+  };
+  });
 
   const months = [
     'January', 'February', 'March', 'April', 'May', 'June',
@@ -76,17 +82,18 @@ const Dashboard = () => {
   const generateCalendarDays = () => {
     const daysInMonth = getDaysInMonth(currentMonth, currentYear);
     const firstDay = getFirstDayOfMonth(currentMonth, currentYear);
-    const days = [];
+    const days: (number | null)[] = [];
 
     for (let i = 0; i < firstDay; i++) {
       days.push(null);
     }
-
-    // Add days of the month
     for (let day = 1; day <= daysInMonth; day++) {
       days.push(day);
     }
-
+    // Pad to multiple of 7 so grid displays full rows
+    while (days.length % 7 !== 0) {
+      days.push(null);
+    }
     return days;
   };
 
@@ -109,57 +116,21 @@ const Dashboard = () => {
   };
 
   const calendarDays = generateCalendarDays();
+  const datesWithEvents = scheduleData?.datesWithEvents ?? [];
 
-  const startDate = new Date(2025, 1, 6);
-  const endDate = new Date(2025, 1, 8);
+  const scheduleEvents = scheduleData?.eventsList ?? [];
 
-  const scheduleEvents = [
-    {
-      date: "Wednesday, 06 July 2023",
-      events: [
-        {
-          time: "09:30",
-          title: "Practical Task Review",
-          subtitle: "UI/UX Designer"
-        },
-        {
-          time: "12:00",
-          title: "Resume Review",
-          subtitle: "Magento Developer"
-        },
-        {
-          time: "01:30",
-          title: "Final HR Round",
-          subtitle: "Sales Manager"
-        }
-      ]
-    },
-    {
-      date: "Thursday, 07 July 2023",
-      events: [
-        {
-          time: "09:30",
-          title: "Practical Task Review",
-          subtitle: "Front end Developer"
-        },
-        {
-          time: "11:00",
-          title: "TL Meeting",
-          subtitle: "React JS"
-        }
-      ]
-    }
-  ];
-
-  const attendanceData: AttendanceData[] = attendanceOverview || [
-    { day: 'Mon', present: 60, late: 30, absent: 10 },
-    { day: 'Tue', present: 60, late: 20, absent: 20 },
-    { day: 'Wed', present: 50, late: 25, absent: 25 },
-    { day: 'Thu', present: 60, late: 30, absent: 10 },
-    { day: 'Fri', present: 75, late: 15, absent: 10 },
-    { day: 'Sat', present: 45, late: 25, absent: 30 },
-    { day: 'Sun', present: 50, late: 35, absent: 15 }
-  ];
+  const attendanceData: AttendanceData[] = attendanceOverview?.length
+    ? attendanceOverview
+    : [
+        { day: 'Mon', present: 0, late: 0, absent: 0 },
+        { day: 'Tue', present: 0, late: 0, absent: 0 },
+        { day: 'Wed', present: 0, late: 0, absent: 0 },
+        { day: 'Thu', present: 0, late: 0, absent: 0 },
+        { day: 'Fri', present: 0, late: 0, absent: 0 },
+        { day: 'Sat', present: 0, late: 0, absent: 0 },
+        { day: 'Sun', present: 0, late: 0, absent: 0 },
+      ];
 
   const maxHeight = 280;
 
@@ -205,8 +176,13 @@ const Dashboard = () => {
                     </div>
                     <div className="flex items-center justify-between mb-2 mt-[10px]">
                       <h3 className="text-[30px] text-black dark:text-white font-bold mb-1">{stat.value}</h3>
-                      <div className={`flex items-center gap-2 px-3 py-2 rounded-sm text-sm ${stat.trend === 'up' ? 'text-success bg-success-bg' : 'text-danger bg-danger-bg'}`}>
-                        {stat.trend === 'up' ? <Triangle className='w-4 h-4 fill-success' /> : <Triangle className="w-4 h-4 fill-danger rotate-z-180" />}
+                      <div className={`flex items-center gap-2 px-3 py-2 rounded-sm text-sm ${
+                        stat.trend === 'up' ? 'text-success bg-success-bg' :
+                        stat.trend === 'down' ? 'text-danger bg-danger-bg' :
+                        'text-gray-600 dark:text-gray-400 bg-gray-100 dark:bg-gray-700'
+                      }`}>
+                        {stat.trend === 'up' && <Triangle className="w-4 h-4 fill-success" />}
+                        {stat.trend === 'down' && <Triangle className="w-4 h-4 fill-danger rotate-z-180" />}
                         {stat.change}
                       </div>
                     </div>
@@ -251,43 +227,22 @@ const Dashboard = () => {
 
               <div className="grid grid-cols-7 relative">
                 {calendarDays.map((day, index) => {
-                  const currentDate = day ? new Date(currentYear, currentMonth, day) : null;
-                  const isInRange = currentDate && currentDate >= startDate && currentDate <= endDate;
-                  const isStart = currentDate && currentDate.getTime() === startDate.getTime();
-                  const isEnd = currentDate && currentDate.getTime() === endDate.getTime();
-                  const isSingleDay = startDate.getTime() === endDate.getTime();
-
+                  const hasEvent = day != null && datesWithEvents.includes(day);
                   return (
                     <div
                       key={index}
                       className="aspect-square flex items-center justify-center text-sm relative"
                     >
-                      {day && (
-                        <>
-                          {isInRange && (
-                            <div className={`absolute bottom-2 top-2 inset-0 ${isStart ? 'rounded-l-full left-2' : ''} ${isEnd ? 'rounded-r-full right-2' : ''} ${isSingleDay ? 'rounded-full' : ''}`}
-                              style={{
-                                backgroundColor: 'rgba(113, 82, 243, 0.1)',
-                                zIndex: 0
-                              }}
-                            />
-                          )}
-
-                          <button
-                            className={`w-8 h-8 rounded-full flex items-center justify-center font-medium transition-colors relative z-10 ${isStart || isEnd
+                      {day != null && (
+                        <button
+                          className={`w-8 h-8 rounded-full flex items-center justify-center font-medium transition-colors relative z-10 ${
+                            hasEvent
                               ? 'bg-purple-600 text-white'
-                              : isInRange
-                                ? 'text-purple-600'
-                                : 'text-gray-700 hover:bg-gray-100'
-                              }`}
-                          >
-                            {day}
-                          </button>
-
-                          {isInRange && !isEnd && (
-                            <div className="absolute top-1/2 right-0 w-1/2 h-1 transform -translate-y-1/2 z-0"></div>
-                          )}
-                        </>
+                              : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'
+                          }`}
+                        >
+                          {day}
+                        </button>
                       )}
                     </div>
                   );
@@ -297,50 +252,65 @@ const Dashboard = () => {
 
             <div className='w-full h-[1px] mt-2 mb-4 bg-[#A2A1A81A]'></div>
 
-            {/* Schedule Events */}
+            {/* Schedule Events from API */}
             <div className="space-y-6">
-              {scheduleEvents.map((daySchedule, dayIndex) => (
-                <div key={dayIndex}>
-                  <div className="flex items-center justify-between mb-4">
-                    <h4 className="font-medium text-gray-900 dark:text-gray-100 text-sm">{daySchedule.date}</h4>
-                    <EllipsisVertical className="w-4 h-4 text-gray-400" />
-                  </div>
+              {scheduleLoading ? (
+                <div className="animate-pulse space-y-4">
+                  <div className="h-4 bg-gray-200 dark:bg-gray-600 rounded w-48" />
+                  <div className="h-12 bg-gray-200 dark:bg-gray-600 rounded" />
+                  <div className="h-12 bg-gray-200 dark:bg-gray-600 rounded" />
+                </div>
+              ) : scheduleEvents.length === 0 ? (
+                <p className="text-sm text-gray-500 dark:text-gray-400">Bu oy uchun reja yo‘q.</p>
+              ) : (
+                scheduleEvents.map((daySchedule, dayIndex) => (
+                  <div key={daySchedule.date + dayIndex}>
+                    <div className="flex items-center justify-between mb-4">
+                      <h4 className="font-medium text-gray-900 dark:text-gray-100 text-sm">{daySchedule.dateLabel}</h4>
+                      <EllipsisVertical className="w-4 h-4 text-gray-400" />
+                    </div>
 
-                  <div className="space-y-4">
-                    {daySchedule.events.map((event, eventIndex) => (
-                      <div key={eventIndex} className="flex items-start gap-4">
-                        <div className="text-sm font-semibold text-gray-900 dark:text-gray-100 min-w-[45px]">
-                          {event.time}
-                        </div>
-                        <div className="flex-1 relative">
-                          <div className="absolute left-0 top-0 bottom-0 w-px bg-gray-200 dark:bg-gray-600"></div>
-                          <div className="pl-4">
-                            <div className="text-xs text-gray-500 dark:text-gray-400 mb-1">{event.subtitle}</div>
-                            <h5 className="font-medium text-gray-900 dark:text-gray-100 text-sm">{event.title}</h5>
+                    <div className="space-y-4">
+                      {daySchedule.events.map((event, eventIndex) => (
+                        <div key={eventIndex} className="flex items-start gap-4">
+                          <div className="text-sm font-semibold text-gray-900 dark:text-gray-100 min-w-[45px]">
+                            {event.time}
+                          </div>
+                          <div className="flex-1 relative">
+                            <div className="absolute left-0 top-0 bottom-0 w-px bg-gray-200 dark:bg-gray-600" />
+                            <div className="pl-4">
+                              {event.subtitle && (
+                                <div className="text-xs text-gray-500 dark:text-gray-400 mb-1">{event.subtitle}</div>
+                              )}
+                              <h5 className="font-medium text-gray-900 dark:text-gray-100 text-sm">{event.title}</h5>
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    ))}
+                      ))}
+                    </div>
                   </div>
-                </div>
-              ))}
+                ))
+              )}
             </div>
           </div>
 
           <div className="lg:col-span-3 w-full max-w-4xl mx-auto p-6 bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
             {/* Header */}
-            <div className="flex justify-between items-center mb-8">
+            <div className="flex justify-between items-center mb-2">
               <h2 className="text-xl font-semibold text-gray-800 dark:text-gray-100">Attendance Overview</h2>
-              <div className="flex items-center gap-2 border border-gray-200 rounded-md px-3 py-2 cursor-pointer hover:bg-gray-50">
-                <span className="text-sm text-gray-600">Today</span>
+              <div className="flex items-center gap-2 border border-gray-200 dark:border-gray-600 rounded-md px-3 py-2 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700">
+                <span className="text-sm text-gray-600 dark:text-gray-400">Today</span>
                 <ChevronDown className="w-4 h-4 text-gray-400" />
               </div>
             </div>
+            <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">
+              Haftaning har bir kuni uchun: Present (ko‘k), Late (qizg‘ish), Absent (qizil) — foizda. O‘q 0–100% ni ko‘rsatadi.
+            </p>
 
             {/* Chart Container */}
-            <div className="relative">
-              {/* Y-axis labels */}
-              <div className="absolute left-0 top-0 h-80 flex flex-col justify-between text-xs text-gray-500 dark:text-gray-400 ml-2">
+            <div className="relative flex">
+              {/* Y-axis labels: alohida ustun, chiziqdan oraliq bilan */}
+              <div className="w-10 h-80 flex flex-col justify-between text-xs text-gray-500 dark:text-gray-400 text-right pr-2 shrink-0">
                 <span>100%</span>
                 <span>80%</span>
                 <span>60%</span>
@@ -349,8 +319,8 @@ const Dashboard = () => {
                 <span>0</span>
               </div>
 
-              {/* Chart area */}
-              <div className="ml-8 pl-4 border-l border-gray-200 dark:border-gray-600">
+              {/* Chart area: vertikal chiziq va ustunlar */}
+              <div className="flex-1 pl-2 border-l border-gray-200 dark:border-gray-600">
                 <div className="flex items-end justify-between gap-2 h-80">
                   {attendanceData.map((data, index) => (
                     <div key={index} className="flex flex-col items-center gap-3">
@@ -408,12 +378,15 @@ const Dashboard = () => {
             </div>
           </div>
 
-          {/* Employee List */}
+          {/* Employee List: bugun kelgan xodimlar */}
           <div className="lg:col-span-4 bg-white dark:bg-gray-800 rounded-lg p-6 shadow-sm border border-gray-200 dark:border-gray-700">
-            <div className="flex items-center justify-between mb-6">
+            <div className="flex items-center justify-between mb-2">
               <h3 className="font-semibold text-gray-900 dark:text-gray-100">Attendance Overview</h3>
-              <button className="text-sm text-blue-600 hover:underline">View All</button>
+              <Link to="/attendance" className="text-sm text-blue-600 hover:underline">View All</Link>
             </div>
+            <p className="text-sm text-gray-500 dark:text-gray-400 mb-4">
+              Bugun check-in qilgan xodimlar: ism, lavozim, turi (Office/Remote), check-in vaqti, holat (On Time / Late).
+            </p>
 
             <div className="overflow-x-auto">
               <table className="w-full">
@@ -427,16 +400,33 @@ const Dashboard = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {employees.map((employee, index) => (
-                    <tr key={index} className="border-b border-gray-100 dark:border-gray-600 last:border-b-0">
+                  {employees.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="py-8 text-center text-sm text-gray-500 dark:text-gray-400">
+                        Bugun uchun attendance yo‘q. Ma’lumotlar backenddan keltiriladi.
+                      </td>
+                    </tr>
+                  ) : (
+                  employees.map((employee, index) => (
+                    <tr key={employee.employeeId ?? index} className="border-b border-gray-100 dark:border-gray-600 last:border-b-0">
                       <td className="py-4">
                         <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 bg-gray-200 dark:bg-gray-600 rounded-full flex items-center justify-center">
-                            <span className="text-sm font-medium text-gray-600 dark:text-gray-300">
-                              {employee.name.split(' ').map(n => n[0]).join('')}
-                            </span>
-                          </div>
-                          <span className="font-medium text-gray-900 dark:text-gray-100">{employee.name}</span>
+                          <Avatar className="w-10 h-10 rounded-full shrink-0">
+                            <AvatarImage className="rounded-full object-cover" src={employee.avatarUrl ?? undefined} alt={employee.name} />
+                            <AvatarFallback className="rounded-full bg-gray-200 dark:bg-gray-600 text-sm font-medium text-gray-600 dark:text-gray-300">
+                              {employee.name.split(' ').map(n => n[0]).join('') || '—'}
+                            </AvatarFallback>
+                          </Avatar>
+                          {employee.employeeId ? (
+                            <Link
+                              to={`/employees/${employee.employeeId}`}
+                              className="font-medium text-gray-900 dark:text-gray-100 hover:underline cursor-pointer"
+                            >
+                              {employee.name}
+                            </Link>
+                          ) : (
+                            <span className="font-medium text-gray-900 dark:text-gray-100">{employee.name}</span>
+                          )}
                         </div>
                       </td>
                       <td className="py-4 text-gray-600 dark:text-gray-400">{employee.designation}</td>
@@ -460,7 +450,8 @@ const Dashboard = () => {
                         </span>
                       </td>
                     </tr>
-                  ))}
+                  ))
+                  )}
                 </tbody>
               </table>
             </div>

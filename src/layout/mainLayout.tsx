@@ -6,6 +6,8 @@ import {
   CalendarDays,
   CalendarCheck2,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ClipboardList,
   Gift,
   LayoutDashboard,
@@ -18,13 +20,19 @@ import {
   LogOut,
   UsersRound,
   Wallet,
+  BriefcaseBusiness,
+  LockKeyhole,
+  MessageCircleWarning,
+  UserRound,
 } from "lucide-react";
 import { useTheme } from "@/components/theme-provider";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useEffect, useState, useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useProfile, useAuth, useLogout } from "@/modules/auth/hooks/useAuth";
 import { API_URL } from "@/http";
 import { PageHeaderProvider, type PageHeader } from "@/layout/page-header";
+import { getNotificationsList } from "@/modules/notifications/service/notificationsApi";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -35,6 +43,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { getRoleLabel } from "@/config/roles";
 
 const menuItems = [
   { icon: <LayoutDashboard className="w-5 h-5" />, label: "Dashboard", path: "/" },
@@ -65,7 +74,44 @@ const MainLayout = React.memo(function MainLayout() {
 
   // Dropdown states
   const [isProfileDropdownOpen, setIsProfileDropdownOpen] = useState(false);
+  const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
+
+  // Sidebar collapse (persist in localStorage)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem("sidebarCollapsed") === "true";
+    } catch {
+      return false;
+    }
+  });
+  const toggleSidebar = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("sidebarCollapsed", String(next));
+      } catch {}
+      return next;
+    });
+  };
+  const sidebarW = sidebarCollapsed ? "w-20" : "w-64";
+  const contentML = sidebarCollapsed ? "ml-20" : "ml-64";
+  const headerLeft = sidebarCollapsed ? "left-20" : "left-64";
+
+  const { data: notifications = [] } = useQuery({
+    queryKey: ["notifications-header"],
+    queryFn: () => getNotificationsList(),
+    staleTime: 60 * 1000,
+  });
+  const unreadCount = notifications.length;
+  const recentNotifications = notifications.slice(0, 5);
+
+  function NotificationIcon({ kind }: { kind?: "user" | "briefcase" | "lock" | "alert" }) {
+    if (kind === "briefcase") return <BriefcaseBusiness className="h-4 w-4 text-primary-color" />;
+    if (kind === "lock") return <LockKeyhole className="h-4 w-4 text-primary-color" />;
+    if (kind === "alert") return <MessageCircleWarning className="h-4 w-4 text-primary-color" />;
+    return <UserRound className="h-4 w-4 text-primary-color" />;
+  }
 
   // Get user name from profile or email
   const userName = useMemo(() => {
@@ -81,8 +127,7 @@ const MainLayout = React.memo(function MainLayout() {
   const userRoleLabel = useMemo(() => {
     const p = profile as any;
     const role = (p?.role || user?.role) as string | undefined;
-    if (role === "admin") return "Administrator";
-    return "Employee";
+    return getRoleLabel(role);
   }, [profile, user]);
 
   const avatarSrc = useMemo(() => {
@@ -128,16 +173,12 @@ const MainLayout = React.memo(function MainLayout() {
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       const target = event.target as Element;
-      if (isProfileDropdownOpen && !target.closest('.profile-dropdown')) {
-        setIsProfileDropdownOpen(false);
-      }
+      if (isProfileDropdownOpen && !target.closest(".profile-dropdown")) setIsProfileDropdownOpen(false);
+      if (isNotificationsOpen && !target.closest(".notifications-dropdown")) setIsNotificationsOpen(false);
     };
-
-    if (isProfileDropdownOpen) {
-      document.addEventListener('mousedown', handleClickOutside);
-      return () => document.removeEventListener('mousedown', handleClickOutside);
-    }
-  }, [isProfileDropdownOpen]);
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [isProfileDropdownOpen, isNotificationsOpen]);
 
   // Show loading while checking authentication
   if (isLoading || profileLoading) {
@@ -153,59 +194,71 @@ const MainLayout = React.memo(function MainLayout() {
   return (
     <PageHeaderProvider setHeader={setPageHeaderOverride}>
     <div className="min-h-screen w-full dark:bg-[#16151c] text-gray-800">
-      {/* Sidebar */}
-      <aside className="fixed left-0 top-0 w-64 bg-white dark:bg-gray-800 flex flex-col justify-between h-screen z-40 border-r border-gray-200 dark:border-gray-700">
+      {/* Sidebar — ochiladi/yopiladi */}
+      <aside
+        className={`${sidebarW} fixed left-0 top-0 bg-white dark:bg-gray-800 flex flex-col justify-between h-screen z-40 border-r border-gray-200 dark:border-gray-700 transition-[width] duration-300 ease-in-out overflow-hidden`}
+      >
         <div>
-          <div className="p-6 font-bold text-xl flex items-center gap-4">
-            <div className="flex items-center justify-center w-9 h-9 bg-primary-color rounded-full">
+          <div className="p-4 font-bold text-xl flex items-center gap-3 min-w-0">
+            <div className="flex items-center justify-center w-9 h-9 shrink-0 bg-primary-color rounded-full">
               <Apple color="white" size={20} />
             </div>
-            <span>HRMS</span>
+            {!sidebarCollapsed && <span className="truncate">HRMS</span>}
           </div>
-          <nav className="flex flex-col gap-1 px-4">
+          <nav className="flex flex-col gap-1 px-3 py-2">
             {menuItems.map((item, i) => (
               <NavLink
                 to={item.path}
                 key={i}
+                title={sidebarCollapsed ? item.label : undefined}
                 className={({ isActive }) =>
-                  `flex items-center gap-2 rounded-xl text-sm font-medium w-full transition-all duration-200
-        ${isActive ? "bg-[#7152F30D] dark:bg-[#7152F31A] text-primary-color" : "text-gray-700 dark:text-gray-300 hover:bg-[#7152F30D] dark:hover:bg-[#7152F31A] hover:text-primary-color"}`
+                  `flex items-center gap-3 rounded-xl text-sm font-medium w-full transition-all duration-200 py-2.5 px-3
+        ${isActive ? "bg-[#7152F30D] dark:bg-[#7152F31A] text-primary-color" : "text-gray-700 dark:text-gray-300 hover:bg-[#7152F30D] dark:hover:bg-[#7152F31A] hover:text-primary-color"}
+        ${sidebarCollapsed ? "justify-center" : ""}`
                 }
               >
                 {({ isActive }) => (
                   <>
                     <div
-                      className={`w-[3px] h-11 rounded-sm transition-all duration-200 ${isActive ? "bg-primary-color" : ""
-                        }`}
-                    ></div>
-                    {item.icon}
-                    {item.label}
+                      className={`shrink-0 w-[3px] h-8 rounded-sm transition-all duration-200 ${isActive ? "bg-primary-color" : ""}`}
+                    />
+                    <span className="shrink-0">{item.icon}</span>
+                    {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
                   </>
                 )}
               </NavLink>
             ))}
           </nav>
+          <button
+            onClick={toggleSidebar}
+            className="mt-2 mx-3 flex items-center justify-center gap-2 rounded-xl text-sm text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 py-2 w-full"
+            aria-label={sidebarCollapsed ? "Open sidebar" : "Close sidebar"}
+          >
+            {sidebarCollapsed ? <ChevronRight className="w-5 h-5" /> : <ChevronLeft className="w-5 h-5" />}
+          </button>
         </div>
-        <div className="p-4 flex justify-between items-center max-w-[220px] mx-auto w-full">
+        <div className={`p-3 flex gap-2 ${sidebarCollapsed ? "flex-col items-center" : "justify-between items-center"}`}>
           <button
             onClick={setLight}
-            className={`${theme === "light" ? "bg-primary-color text-white" : "text-black dark:text-white"} flex items-center gap-2 text-sm py-[13px] px-[18px] rounded-md`}
+            title="Light"
+            className={`${theme === "light" ? "bg-primary-color text-white" : "text-black dark:text-white"} flex items-center justify-center gap-2 text-sm py-2 px-3 rounded-md shrink-0`}
           >
             <Sun className="w-4 h-4" />
-            Light
+            {!sidebarCollapsed && <span>Light</span>}
           </button>
           <button
             onClick={setDark}
-            className={`${theme === "dark" ? "bg-primary-color text-white" : "text-black dark:text-white"} flex items-center gap-2 text-sm py-[13px] px-[18px] rounded-md`}
+            title="Dark"
+            className={`${theme === "dark" ? "bg-primary-color text-white" : "text-black dark:text-white"} flex items-center justify-center gap-2 text-sm py-2 px-3 rounded-md shrink-0`}
           >
             <Moon className="w-4 h-4" />
-            Dark
+            {!sidebarCollapsed && <span>Dark</span>}
           </button>
         </div>
       </aside>
 
-      <div className="ml-64 flex flex-col min-h-screen">
-        <header className="fixed top-0 left-64 right-0 flex justify-between items-center px-6 py-4 bg-white dark:bg-gray-800 z-30 shadow-sm border-b border-gray-200 dark:border-gray-700">
+      <div className={`${contentML} flex flex-col min-h-screen transition-[margin-left] duration-300 ease-in-out`}>
+        <header className={`fixed top-0 ${headerLeft} right-0 flex justify-between items-center px-6 py-4 bg-white dark:bg-gray-800 z-30 shadow-sm border-b border-gray-200 dark:border-gray-700 transition-[left] duration-300 ease-in-out`}>
           <div>
             <p className="text-xl font-semibold flex items-center gap-1 text-gray-900 dark:text-gray-100">
               {(pageHeaderOverride ?? headerMeta).title}
@@ -218,16 +271,70 @@ const MainLayout = React.memo(function MainLayout() {
           </div>
 
           <div className="flex items-center gap-4">
-            <button
-              onClick={() => navigate("/notifications")}
-              className="w-12 h-12 flex items-center justify-center rounded-md hover:bg-gray-100 dark:hover:bg-gray-700 transition relative"
-              aria-label="Notifications"
-            >
-              <Bell className="w-5 h-5 text-gray-600 dark:text-gray-300" />
-              <span className="absolute -top-1 -right-1 w-3 h-3 bg-red-500 rounded-full text-xs flex items-center justify-center text-white">
-                3
-              </span>
-            </button>
+            <div className="relative notifications-dropdown">
+              <button
+                onClick={() => setIsNotificationsOpen(!isNotificationsOpen)}
+                className={`w-10 h-10 flex items-center justify-center rounded-lg transition relative border ${
+                  isNotificationsOpen
+                    ? "bg-primary-color/10 dark:bg-primary-color/20 border-primary-color/30 text-primary-color"
+                    : "border-transparent hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-300"
+                }`}
+                aria-label="Notifications"
+              >
+                <Bell className="w-5 h-5" />
+                {unreadCount > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 bg-red-500 rounded-full text-[10px] flex items-center justify-center text-white font-semibold ring-2 ring-white dark:ring-gray-800">
+                    {unreadCount > 99 ? "99+" : unreadCount}
+                  </span>
+                )}
+              </button>
+              {isNotificationsOpen && (
+                <>
+                  <div
+                    className="fixed inset-0 z-40"
+                    aria-hidden
+                    onClick={() => setIsNotificationsOpen(false)}
+                  />
+                  <div className="absolute right-0 mt-2 w-80 z-50 overflow-hidden rounded-xl shadow-xl border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800">
+                    <div className="p-3 border-b border-gray-200 dark:border-gray-600 flex justify-between items-center bg-white dark:bg-gray-800">
+                      <span className="font-semibold text-gray-900 dark:text-gray-100">Bildirishnomalar</span>
+                      <button
+                        onClick={() => { setIsNotificationsOpen(false); navigate("/notifications"); }}
+                        className="text-sm text-primary-color hover:underline font-medium"
+                      >
+                        Barchasi
+                      </button>
+                    </div>
+                    <div className="max-h-72 overflow-y-auto overflow-x-hidden bg-white dark:bg-gray-800 notifications-dropdown-list pr-1">
+                      {recentNotifications.length === 0 ? (
+                        <div className="p-6 text-center text-sm text-gray-500 dark:text-gray-400 bg-white dark:bg-gray-800">
+                          Bildirishnoma yo‘q
+                        </div>
+                      ) : (
+                        recentNotifications.map((n) => (
+                          <button
+                            key={n.id}
+                            onClick={() => { setIsNotificationsOpen(false); navigate("/notifications"); }}
+                            className="w-full text-left px-4 py-3 hover:bg-gray-50 dark:hover:bg-gray-700/80 border-b border-gray-100 dark:border-gray-700 last:border-0 transition bg-white dark:bg-gray-800"
+                          >
+                            <div className="flex gap-3">
+                              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary-color/10 dark:bg-primary-color/20">
+                                <NotificationIcon kind={n.icon ?? "user"} />
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <p className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">{n.title}</p>
+                                <p className="text-xs text-gray-500 dark:text-gray-400 truncate mt-0.5">{n.message}</p>
+                                <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">{n.time}</p>
+                              </div>
+                            </div>
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
 
             {/* Profile dropdown */}
             <div className="relative profile-dropdown">
@@ -235,11 +342,17 @@ const MainLayout = React.memo(function MainLayout() {
                 onClick={() => setIsProfileDropdownOpen(!isProfileDropdownOpen)}
                 className="flex items-center gap-3 bg-white dark:bg-gray-700 px-3 py-2 rounded-md border border-[#A2A1A833] hover:bg-gray-50 dark:hover:bg-gray-600 transition cursor-pointer"
               >
-                <img
-                  src={avatarSrc || "https://randomuser.me/api/portraits/men/32.jpg"}
-                  alt={userName}
-                  className="w-8 h-8 rounded-md object-cover"
-                />
+                {avatarSrc ? (
+                  <img
+                    src={avatarSrc}
+                    alt={userName}
+                    className="w-8 h-8 rounded-md object-cover"
+                  />
+                ) : (
+                  <div className="w-8 h-8 rounded-md bg-gray-200 dark:bg-gray-600 flex items-center justify-center text-xs font-medium text-gray-600 dark:text-gray-300">
+                    {userName.slice(0, 2).toUpperCase()}
+                  </div>
+                )}
                 <div className="text-sm text-left leading-tight hidden sm:block">
                   <div className="font-medium">{userName}</div>
                   <div className="text-gray-500 text-xs">{userRoleLabel}</div>
@@ -252,11 +365,17 @@ const MainLayout = React.memo(function MainLayout() {
                 <div className="absolute right-0 mt-2 w-64 bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 z-50">
                   <div className="p-4 border-b border-gray-200 dark:border-gray-600">
                     <div className="flex items-center gap-3">
-                      <img
-                        src={avatarSrc || "https://randomuser.me/api/portraits/men/32.jpg"}
-                        alt={userName}
-                        className="w-10 h-10 rounded-md object-cover"
-                      />
+                      {avatarSrc ? (
+                        <img
+                          src={avatarSrc}
+                          alt={userName}
+                          className="w-10 h-10 rounded-md object-cover"
+                        />
+                      ) : (
+                        <div className="w-10 h-10 rounded-md bg-gray-200 dark:bg-gray-600 flex items-center justify-center text-sm font-medium text-gray-600 dark:text-gray-300">
+                          {userName.slice(0, 2).toUpperCase()}
+                        </div>
+                      )}
                       <div>
                         <div className="font-medium text-gray-900 dark:text-gray-100">{userName}</div>
                         <div className="text-xs text-gray-500 dark:text-gray-400">{(profile as any)?.email || user?.email}</div>
@@ -306,7 +425,7 @@ const MainLayout = React.memo(function MainLayout() {
         </header>
 
         {/* Main content */}
-        <main className="flex-1 overflow-y-auto p-6 bg-gray-50 dark:bg-gray-900 mt-20">
+        <main className="flex-1 overflow-y-auto overflow-x-hidden p-6 bg-gray-50 dark:bg-gray-900 mt-20">
           <Outlet />
         </main>
       </div>

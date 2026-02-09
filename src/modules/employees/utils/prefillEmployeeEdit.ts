@@ -83,9 +83,11 @@ export function prefillEmployeeEdit(dispatch: any, employee: any) {
     })
   );
 
+  const role = acc?.User?.role ?? "employee";
   dispatch(
     updateStepFourValues({
       email: acc?.loginEmail ?? "",
+      role: ["admin", "hr", "manager", "designer", "developer", "employee"].includes(role) ? role : "employee",
       slackId: acc?.slackId ?? "",
       skypeId: acc?.skypeId ?? "",
       githubId: acc?.githubId ?? "",

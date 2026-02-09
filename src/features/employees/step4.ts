@@ -1,7 +1,11 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
+export const ROLE_OPTIONS = ["admin", "hr", "manager", "designer", "developer", "employee"] as const;
+export type StepFourRole = (typeof ROLE_OPTIONS)[number];
+
 interface StepFourState {
   email: string;
+  role: StepFourRole;
   slackId: string;
   skypeId: string;
   githubId: string;
@@ -9,6 +13,7 @@ interface StepFourState {
 
 const baseInitialState: StepFourState = {
   email: "",
+  role: "employee",
   slackId: "",
   skypeId: "",
   githubId: "",
@@ -22,6 +27,7 @@ const loadFromLocalStorage = (): Partial<StepFourState> => {
       // Validate loaded state
       return {
         email: typeof state.email === "string" ? state.email : baseInitialState.email,
+        role: ROLE_OPTIONS.includes(state.role as StepFourRole) ? (state.role as StepFourRole) : baseInitialState.role,
         slackId: typeof state.slackId === "string" ? state.slackId : baseInitialState.slackId,
         skypeId: typeof state.skypeId === "string" ? state.skypeId : baseInitialState.skypeId,
         githubId: typeof state.githubId === "string" ? state.githubId : baseInitialState.githubId,

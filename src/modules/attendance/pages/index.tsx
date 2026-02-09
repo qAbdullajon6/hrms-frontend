@@ -16,7 +16,10 @@ import {
 } from "@/components/ui/table";
 import { usePageHeader } from "@/layout/page-header";
 
-import { mockAttendanceRows, type AttendanceRow } from "../data/mockAttendance";
+import { useNavigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { getAttendanceList, type AttendanceRow } from "../service/attendanceApi";
+import { API_URL } from "@/http";
 
 function initials(name: string) {
   return name
@@ -29,6 +32,7 @@ function initials(name: string) {
 
 export default function AttendancePage() {
   const { setHeader } = usePageHeader();
+  const navigate = useNavigate();
 
   useEffect(() => {
     setHeader({ title: "Attendance", subtitle: "All Employee Attendance" });
@@ -39,27 +43,18 @@ export default function AttendancePage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [limit, setLimit] = useState(10);
 
-  const filtered = useMemo(() => {
-    const t = search.trim().toLowerCase();
-    if (!t) return mockAttendanceRows;
-    return mockAttendanceRows.filter((r) => {
-      const hay =
-        `${r.name} ${r.designation} ${r.type} ${r.status}`.toLowerCase();
-      return hay.includes(t);
-    });
-  }, [search]);
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ["attendance", currentPage, limit, search],
+    queryFn: () => getAttendanceList({ page: currentPage, limit, search: search.trim() || undefined }),
+  });
 
-  const total = filtered.length;
-  const totalPages = Math.max(1, Math.ceil(total / limit));
+  const rows = data?.items ?? [];
+  const pagination = data?.pagination;
+  const total = pagination?.totalItems ?? 0;
+  const totalPages = Math.max(1, pagination?.totalPages ?? 1);
   const page = Math.min(currentPage, totalPages);
-
   const startIndex = total ? (page - 1) * limit + 1 : 0;
   const endIndex = Math.min(page * limit, total);
-
-  const rows = useMemo(() => {
-    const start = (page - 1) * limit;
-    return filtered.slice(start, start + limit);
-  }, [filtered, page, limit]);
 
   useEffect(() => {
     if (currentPage > totalPages) setCurrentPage(1);
@@ -108,20 +103,37 @@ export default function AttendancePage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {rows.map((r: AttendanceRow) => {
+                {isLoading ? (
+                  <TableRow>
+                    <TableCell colSpan={5} className="py-10 text-center text-sm text-gray-500">Loading...</TableCell>
+                  </TableRow>
+                ) : isError ? (
+                  <TableRow>
+                    <TableCell colSpan={5} className="py-10 text-center text-sm text-red-500">Failed to load attendance.</TableCell>
+                  </TableRow>
+                ) : (
+                  rows.map((r: AttendanceRow) => {
                   const statusClass =
                     r.status === "On Time"
-                      ? "bg-green-100 text-green-700 hover:bg-green-100"
-                      : "bg-red-100 text-red-700 hover:bg-red-100";
+                      ? "bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300"
+                      : r.status === "Absent"
+                      ? "bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300"
+                      : "bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300";
+                  const avatarSrc =
+                    r.avatarUrl && !r.avatarUrl.startsWith("http") ? `${API_URL}${r.avatarUrl}` : r.avatarUrl ?? undefined;
 
                   return (
-                    <TableRow key={r.id}>
+                    <TableRow
+                      key={r.id}
+                      className="cursor-pointer hover:bg-muted/50"
+                      onClick={() => r.employeeId && navigate(`/employees/${r.employeeId}`)}
+                    >
                       <TableCell>
                         <div className="flex items-center gap-3">
                           <Avatar className="w-9 h-9">
                             <AvatarImage
                               className="rounded-full object-cover"
-                              src={r.avatarUrl}
+                              src={avatarSrc}
                               alt={r.name}
                             />
                             <AvatarFallback>{initials(r.name)}</AvatarFallback>
@@ -149,9 +161,9 @@ export default function AttendancePage() {
                       </TableCell>
                     </TableRow>
                   );
-                })}
-
-                {rows.length === 0 ? (
+                })
+                )}
+                {!isLoading && !isError && rows.length === 0 ? (
                   <TableRow>
                     <TableCell
                       colSpan={5}
