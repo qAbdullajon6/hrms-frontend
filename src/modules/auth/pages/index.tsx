@@ -42,8 +42,8 @@ export default function LoginPage() {
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
     defaultValues: {
-      email: "",
-      password: "",
+      email: "admin@gmail.com",
+      password: "password",
       terms: false
     },
     mode: "onChange",
@@ -52,6 +52,16 @@ export default function LoginPage() {
 
   useEffect(() => {
     dispatch(reset())
+  }, [])
+
+  // Login sahifasida default qiymatlar ko‘rinsin (bir marta mount da)
+  useEffect(() => {
+    form.reset({
+      email: "admin@gmail.com",
+      password: "password",
+      terms: false
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   function onSubmit(values: z.infer<typeof formSchema>) {
